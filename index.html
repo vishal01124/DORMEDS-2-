@@ -49,7 +49,15 @@
 <script src="services.js"></script>
 <script src="admin.js"></script>
 <script src="bpt.js"></script>
-<script src="superadmin.js"></script>
+<script src="supera  </script>
+
+  <script>
+if ("serviceWorker" in navigator) {
+ navigator.serviceWorker.register("service-worker.js")
+    .then(() => console.log("Service Worker Registered 🔥"))
+    .catch((err) => console.log("SW error:", err));
+}
+</script>dmin.js"></script>
 <script src="reminders.js"></script>
 <script src="upgrade.js"></script>
 <script src="nearby-centres.js"></script>
@@ -58,8 +66,7 @@
     window.A = new DormedsApp();
     A.adminRole = localStorage.getItem('dmed_admin_role') || null;
     A.init();
-  </script>
-<script type="module">
+  
 
   <script>
 if ("serviceWorker" in navigator) {
