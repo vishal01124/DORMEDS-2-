@@ -60,31 +60,7 @@
     A.init();
   </script>
 <script type="module">
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
 
-const supabaseUrl = 'https://qnykfkkppeolnmahwtfz.supabase.co';
-const supabaseKey = 'sb_publishable_GkgFOJiLgjxr3Vn9oXIYPg_CF1pfvaS';
-
-window.supabase = createClient(supabaseUrl, supabaseKey);
-
-console.log('DORMEDS-2 Supabase initialized 🚀');
-</script>
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
-
-const supabaseUrl = "https://qezcfxnnigjuurxolusl.supabase.co";
-const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFlemNmeG5uaWdqdXVyeG9sdXNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY0MDEzODksImV4cCI6MjA5MTk3NzM4OX0.x6MpgRtpSqhMFfobQkDh0QM2tHGywR1sqA5woxDLfBo";
-
-const supabase = createClient(supabaseUrl, supabaseKey);
-
-console.log("Supabase connected 🚀");
-
-async function loadData() {
-  const { data, error } = await supabase.from('users').select('*')
-  console.log("DATA FROM DB 👉", data)
-}
-
-loadData();
-</script>
   <script>
 if ("serviceWorker" in navigator) {
  navigator.serviceWorker.register("service-worker.js")
