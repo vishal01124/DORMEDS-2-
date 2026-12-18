@@ -104,10 +104,6 @@ const proto = AppClass?.prototype;
 
   proto._dmFetchNearby = async function(kind, user) {
     const root = document.getElementById(`dm-nearby-${kind}-results`);
-   
-    // Photon fallback when all Overpass servers fail
-    if (!data) {
-      try {
         const terms = kind === 'physio'
           ? 'physiotherapist'
           : 'diagnostic laboratory';
