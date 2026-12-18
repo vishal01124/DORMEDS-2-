@@ -56,10 +56,10 @@ const proto = AppClass?.prototype;
         <div class="dm-nearby-tools">
           <select class="inp dm-nearby-radius" id="dm-nearby-${kind}-radius"
                   aria-label="Search radius" onchange="A.renderNearbyCentres('${kind}')">
-            <option value="2">Within 2 km</option>
-            <option value="2.5">Within 2.5 km</option>
-            <option value="5" selected>Within 5 km</option>
-            <option value="10">Within 10 km</option>
+<option value="5">Within 5 km</option>
+<option value="10" selected>Within 10 km</option>
+<option value="20">Within 20 km</option>
+<option value="50">Within 50 km</option>
           </select>
           <button type="button" class="btn btn-p btn-sm"
                   onclick="A.findNearbyCentres('${kind}')">📍 Use my location</button>
