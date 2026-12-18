@@ -39,41 +39,46 @@
 
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
- <div id="app"></div>
+  <div id="app"></div>
   <div id="toast-container" class="toast-container"></div>
   <div id="modal-root"></div>
- <script src="data.js"></script>
-<script src="app.js"></script>
-<script src="subscriptions.js"></script>
-<script src="services.js"></script>
-<script src="admin.js"></script>
-<script src="bpt.js"></script>
-<script src="supera  </script>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script src="subscriptions.js"></script>
+  <script src="services.js"></script>
+  <script src="admin.js"></script>
+  <script src="bpt.js"></script>
+  <script src="superadmin.js"></script>
+  <script src="reminders.js"></script>
+  <script src="upgrade.js"></script>
+  <script src="nearby-centres.js"></script>
 
   <script>
-if ("serviceWorker" in navigator) {
- navigator.serviceWorker.register("service-worker.js")
-    .then(() => console.log("Service Worker Registered 🔥"))
-    .catch((err) => console.log("SW error:", err));
-}
-</script>dmin.js"></script>
-<script src="reminders.js"></script>
-<script src="upgrade.js"></script>
-<script src="nearby-centres.js"></script>
-  <script>
-    // Initialize DORMEDS 3.0
     window.A = new DormedsApp();
     A.adminRole = localStorage.getItem('dmed_admin_role') || null;
     A.init();
-  
+  </script>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+    const supabaseUrl = 'https://qnykfkkppeolnmahwtfz.supabase.co';
+    const supabaseKey = 'sb_publishable_GkgFOJiLgjxr3Vn9oXIYPg_CF1pfvaS';
+
+    window.supabase = createClient(supabaseUrl, supabaseKey);
+    console.log('DORMEDS-2 Supabase initialized 🚀');
+  </script>
 
   <script>
-if ("serviceWorker" in navigator) {
- navigator.serviceWorker.register("service-worker.js")
-    .then(() => console.log("Service Worker Registered 🔥"))
-    .catch((err) => console.log("SW error:", err));
-}
-</script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("service-worker.js")
+        .then(() => console.log("Service Worker Registered 🔥"))
+        .catch((err) => console.log("SW error:", err));
+    }
+  </script>
 </body>
 </html>
+
