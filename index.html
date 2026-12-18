@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="DORMEDS — India's smartest medicine delivery platform. Order medicines, upload prescriptions, and track delivery in real-time from nearby pharmacies." />
+  <meta name="keywords" content="medicine delivery, pharmacy, prescription, India, DORMEDS" />
+  <meta name="author" content="DORMEDS" />
+  <meta name="theme-color" content="#0A0A0F" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F8FAFF" media="(prefers-color-scheme: light)" />
+
+  <!-- PWA / Mobile App -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DORMEDS" />
+  <meta name="application-name" content="DORMEDS" />
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="DORMEDS — Fast Medicine Delivery" />
+  <meta property="og:description" content="Order medicines from nearby pharmacies with real-time tracking & prescription verification." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="en_IN" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="DORMEDS — Fast Medicine Delivery" />
+  <meta name="twitter:description" content="India's smartest pharmacy delivery platform." />
+
+  <title>DORMEDS — Fast Medicine Delivery</title>
+  <link rel="manifest" href="manifest.json"> 
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💊</text></svg>" />
+  <link rel="apple-touch-icon" href="logo.png" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+ <div id="app"></div>
+  <div id="toast-container" class="toast-container"></div>
+  <div id="modal-root"></div>
+ <script src="data.js"></script>
+<script src="app.js"></script>
+<script src="subscriptions.js"></script>
+<script src="services.js"></script>
+<script src="admin.js"></script>
+<script src="bpt.js"></script>
+<script src="superadmin.js"></script>
+<script src="reminders.js"></script>
+<script src="upgrade.js"></script>
+  <script>
+    // Initialize DORMEDS 3.0
+    window.A = new DormedsApp();
+    A.adminRole = localStorage.getItem('dmed_admin_role') || null;
+    A.init();
+  </script>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+const supabaseUrl = "https://qezcfxnnigjuurxolusl.supabase.co";
+const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFlemNmeG5uaWdqdXVyeG9sdXNsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY0MDEzODksImV4cCI6MjA5MTk3NzM4OX0.x6MpgRtpSqhMFfobQkDh0QM2tHGywR1sqA5woxDLfBo";
+
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+console.log("Supabase connected 🚀");
+
+async function loadData() {
+  const { data, error } = await supabase.from('users').select('*')
+  console.log("DATA FROM DB 👉", data)
+}
+
+loadData();
+</script>
+  <script>
+if ("serviceWorker" in navigator) {
+ navigator.serviceWorker.register("service-worker.js")
+    .then(() => console.log("Service Worker Registered 🔥"))
+    .catch((err) => console.log("SW error:", err));
+}
+</script>
+</body>
+</html>
