@@ -60,6 +60,15 @@
     A.init();
   </script>
 <script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+const supabaseUrl = 'https://qnykfkkppeolnmahwtfz.supabase.co';
+const supabaseKey = 'sb_publishable_GkgFOJiLgjxr3Vn9oXIYPg_CF1pfvaS';
+
+window.supabase = createClient(supabaseUrl, supabaseKey);
+
+console.log('DORMEDS-2 Supabase initialized 🚀');
+</script>
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
 
 const supabaseUrl = "https://qezcfxnnigjuurxolusl.supabase.co";
