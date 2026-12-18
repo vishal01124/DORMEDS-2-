@@ -104,9 +104,83 @@ const proto = AppClass?.prototype;
 
   proto._dmFetchNearby = async function(kind, user) {
     const root = document.getElementById(`dm-nearby-${kind}-results`);
-    if (!root) return;
-    root.innerHTML = '<div class="dm-nearby-state">🔎 Searching OpenStreetMap…</div>';
+   
+    // Photon fallback when all Overpass servers fail
+    if (!data) {
+      try {
+        const terms = kind === 'physio'
+          ? 'physiotherapist'
+          : 'diagnostic laboratory';
 
+        const url = new URL('https://photon.komoot.io/api/');
+        url.searchParams.set('q', terms);
+        url.searchParams.set('lat', String(user.lat));
+        url.searchParams.set('lon', String(user.lon));
+        url.searchParams.set('limit', '50');
+        url.searchParams.set('lang', 'en');
+
+        const response = await fetch(url.toString());
+
+        if (!response.ok) throw new Error('Photon HTTP ' + response.status);
+
+        const photon = await response.json();
+
+        data = {
+          elements: (photon.features || []).map((feature, index) => {
+            const p = feature.properties || {};
+            const coords = feature.geometry?.coordinates || [];
+
+            return {
+              type: 'node',
+              id: p.osm_id || ('photon-' + index),
+              lat: Number(coords[1]),
+              lon: Number(coords[0]),
+              tags: {
+                name: p.name || 'Centre name unavailable',
+                'addr:street': p.street || '',
+                'addr:housenumber': p.housenumber || '',
+                'addr:suburb': p.district || '',
+                'addr:city': p.city || '',
+                'addr:full': [
+                  p.street,
+                  p.housenumber,
+                  p.city
+                ].filter(Boolean).join(', '),
+                phone: p.phone || ''
+              }
+            };
+          }).filter(x =>
+            Number.isFinite(x.lat) &&
+            Number.isFinite(x.lon)
+          )
+        };
+
+      } catch (error) {
+        console.error('Photon search failed:', error);
+      }
+    }
+
+    if (!data) {
+      root.innerHTML = `
+        <div class="dm-nearby-state">
+          Search servers are unavailable. Please try again.
+        </div>
+        <a class="btn btn-g btn-sm"
+          target="_blank"
+          rel="noopener"
+          href="https://www.google.com/maps/search/${
+            kind === 'physio'
+              ? 'physiotherapy+centres'
+              : 'diagnostic+laboratories'
+          }/@${user.lat},${user.lon},13z">
+          Search Google Maps ↗
+        </a>
+        <button class="btn btn-g btn-sm"
+          onclick="A._dmFetchNearby('${kind}',A._dmNearbyLocation)">
+          Retry
+        </button>`;
+      return;
+    }
     const filters = kind === 'physio'
       ? `nwr(around:10000,${user.lat},${user.lon})["healthcare"~"^(physiotherapist|physiotherapy)$"];
          nwr(around:10000,${user.lat},${user.lon})["office"="physiotherapist"];
