@@ -205,6 +205,30 @@ const proto = AppClass?.prototype;
         console.warn('DORMEDS Overpass endpoint failed:', endpoint, err);
       }
     }
+    // Photon fallback if all Overpass servers fail
+if (!data) {
+  try {
+    const url = `https://photon.komoot.io/api/?q=physiotherapy&lat=${A._dmNearbyLocation.lat}&lon=${A._dmNearbyLocation.lon}&limit=30`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Photon request failed');
+
+    const result = await response.json();
+
+    data = {
+      elements: (result.features || []).map((feature, index) => ({
+        id: index,
+        lat: feature.geometry.coordinates[1],
+        lon: feature.geometry.coordinates[0],
+        tags: {
+          name: feature.properties.name || 'Physiotherapy Centre',
+          'addr:city': feature.properties.city || ''
+        }
+      }))
+    };
+  } catch (err) {
+    console.warn('DORMEDS Photon fallback failed:', err);
+  }
+}
     if (!data) {
       root.innerHTML = `<div class="dm-nearby-state">Nearby search is temporarily unavailable. Please retry shortly.</div>
         <button class="btn btn-g btn-sm" onclick="A._dmFetchNearby('${kind}',A._dmNearbyLocation)">Retry</button>`;
