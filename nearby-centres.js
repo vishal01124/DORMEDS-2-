@@ -33,8 +33,8 @@
     style.textContent = css;
     document.head.appendChild(style);
   }
-
-  const proto = window.DormedsApp?.prototype;
+const AppClass = typeof DormedsApp !== 'undefined' ? DormedsApp : window.DormedsApp;
+const proto = AppClass?.prototype;
   if (!proto || proto.__nearbyCentresInstalled) {
     console.warn('DORMEDS nearby module: DormedsApp prototype unavailable or already patched.');
     return;
