@@ -101,8 +101,7 @@ const proto = AppClass?.prototype;
         <button class="btn btn-g btn-sm" onclick="A.findNearbyCentres('${kind}')">Try again</button>`;
     }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
   };
-
-  proto._dmFetchNearby = async function(kind, user) {
+              type: 'n  proto._dmFetchNearby = async function(kind, user) {
     const root = document.getElementById(`dm-nearby-${kind}-results`);
         const terms = kind === 'physio'
           ? 'physiotherapist'
@@ -126,8 +125,7 @@ const proto = AppClass?.prototype;
             const p = feature.properties || {};
             const coords = feature.geometry?.coordinates || [];
 
-            return {
-              type: 'node',
+            return {ode',
               id: p.osm_id || ('photon-' + index),
               lat: Number(coords[1]),
               lon: Number(coords[0]),
