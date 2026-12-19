@@ -292,6 +292,57 @@ proto.selectNearbyService = function(kind, id, serviceIndex) {
   this.renderNearbyCentres(kind);
   this.toast('Centre and service selected successfully!');
 };
+  proto.cNearbyServiceSelect = function(p) {
+  const [kind, centreId] = String(p || '').split('/');
+  const item = (this._dmNearbyResults?.[kind] || [])
+    .find(x => x.id === decodeURIComponent(centreId || ''));
+
+  if (!item) {
+    return `<div class="c-home">
+      <h2>Centre not found</h2>
+      <p>Please go back and select a nearby centre again.</p>
+      <button class="btn btn-p" onclick="history.back()">Go Back</button>
+    </div>`;
+  }
+
+  const services = String(item.services || '')
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  return `<div class="c-home">
+    <button class="btn btn-g btn-sm" onclick="history.back()" style="margin-bottom:var(--s-4)">← Back to centres</button>
+
+    <h2 style="font-size:var(--text-xl);margin-bottom:var(--s-2)">
+      Select Your ${kind === 'physio' ? 'Physiotherapy' : 'Lab'} Service
+    </h2>
+
+    <div class="card" style="padding:var(--s-4);margin:var(--s-4) 0">
+      <h3>${esc(item.name)}</h3>
+      <p style="color:var(--text-secondary);font-size:var(--text-sm);margin-top:6px">
+        ${esc(item.address || '')}
+      </p>
+    </div>
+
+    <h3 style="margin:var(--s-4) 0">Available Services</h3>
+
+    ${services.length ? `
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--s-3)">
+        ${services.map((service, index) => `
+          <div class="card" style="padding:var(--s-4);cursor:pointer;border:1px solid var(--border)"
+            onclick="A.selectNearbyService('${kind}','${item.id}',${index})">
+            <div style="font-weight:600">${esc(service)}</div>
+            <div style="color:var(--primary);font-size:var(--text-sm);margin-top:10px">
+              Select service →
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    ` : `
+      <p style="color:var(--text-secondary)">No services have been listed by this centre yet.</p>
+    `}
+  </div>`;
+};
   // Add the GPS panel to the existing screens without replacing their original UI.
   const oldBpt = proto.cBptBook;
   if (typeof oldBpt === 'function') {
