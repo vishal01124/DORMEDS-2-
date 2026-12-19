@@ -145,7 +145,7 @@ async saLogout() {
   // =====================================================
   // SUPER ADMIN PANEL SHELL
   // =====================================================
-  viewSuperAdminPanel(app, view) {
+async viewSuperAdminPanel(app, view) {
    const session = window.supabase?.auth?.getUser
       ? (await window.supabase.auth.getUser()).data?.user
       : null;
