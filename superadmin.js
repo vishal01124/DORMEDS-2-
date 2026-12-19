@@ -167,7 +167,7 @@ async viewSuperAdminPanel(app, view) {
       audit:       () => this.saAuditTrail(),
       centres:      () => this.saServiceCentres(),
     };
-    const content = (viewFns[view] || viewFns.dashboard)();
+    const content = await (viewFns[view] || viewFns.dashboard)();
     const pageTitle = navItems.find(i => i.id === view)?.l || 'Dashboard';
 
     app.innerHTML = `
