@@ -160,8 +160,7 @@ ${selected?.visitType !== 'clinic' ? `
   </div>
 ` : ''}
 
-        <div class="inp-grp" style="margin-bottom:var(--s-4)">
-          <label style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;display:block">VISIT TYPE</label>
+        <div id="bptClinicFields" style="display:none;margin-bottom:var(--s-4)">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)">
             <label class="visit-opt" id="vopt-home" onclick="A.selectVisitType('home')" style="border:2px solid var(--primary);border-radius:var(--r-lg);padding:var(--s-4);cursor:pointer;text-align:center;background:var(--primary-subtle)">
               <div style="font-size:28px;margin-bottom:var(--s-2)">🏠</div>
