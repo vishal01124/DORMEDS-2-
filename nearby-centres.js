@@ -222,39 +222,51 @@ proto.showNearbyCentreServices = function(kind, id) {
 
   document.getElementById('dm-nearby-service-modal')?.remove();
 
-  const modal = document.createElement('div');
-  modal.id = 'dm-nearby-service-modal';
-  modal.style.cssText = `
-    position:fixed;inset:0;background:rgba(0,0,0,.7);
-    z-index:99999;display:flex;align-items:center;
-    justify-content:center;padding:18px;
-  `;
+   const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) {
+    this.toast('Booking modal is unavailable. Please refresh.', 'error');
+    return;
+  }
 
-  modal.innerHTML = `
-    <div style="background:var(--card,#fff);color:var(--text,#222);
-      width:100%;max-width:420px;padding:22px;border-radius:14px;">
-      <h3 style="margin:0 0 8px;">Select a Service</h3>
-      <p style="margin:0 0 16px;">${esc(item.name)}</p>
-      <div style="display:grid;gap:10px;">
-        ${services.map((service, index) => `
-          <button type="button" class="btn btn-p"
-            style="width:100%;text-align:left;"
-            onclick="A.selectNearbyService('${kind}','${item.id}',${index})">
-            ${esc(service)}
+  modalRoot.innerHTML = `
+    <div class="modal-ov" onclick="document.getElementById('modal-root').innerHTML=''">
+      <div class="modal" onclick="event.stopPropagation()" style="max-width:480px">
+        <div class="modal-h">
+          <h3>🏥 Select Centre Service</h3>
+          <button class="modal-x" onclick="document.getElementById('modal-root').innerHTML=''">✕</button>
+        </div>
+
+        <div class="modal-b">
+          <p style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:var(--s-3)">
+            ${esc(item.name)}
+          </p>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--s-3)">
+            ${services.map((service, index) => `
+              <div class="card"
+                style="padding:var(--s-4);cursor:pointer;border:1px solid var(--border)"
+                onclick="A.selectNearbyService('${kind}','${item.id}',${index})">
+                <div style="font-weight:600;font-size:var(--text-sm)">
+                  ${esc(service)}
+                </div>
+                <div style="font-size:var(--text-xs);color:var(--primary);margin-top:8px">
+                  Select service →
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="modal-f">
+          <button class="btn btn-g"
+            onclick="document.getElementById('modal-root').innerHTML=''">
+            Cancel
           </button>
-        `).join('')}
+        </div>
       </div>
-      <button type="button" class="btn btn-s"
-        style="width:100%;margin-top:15px;"
-        onclick="document.getElementById('dm-nearby-service-modal').remove()">
-        Cancel
-      </button>
     </div>
   `;
-
-  document.body.appendChild(modal);
 };
-
 proto.selectNearbyService = function(kind, id, serviceIndex) {
   const item = (this._dmNearbyResults?.[kind] || []).find(x => x.id === id);
   if (!item) return;
