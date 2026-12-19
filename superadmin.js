@@ -683,65 +683,71 @@ async viewSuperAdminPanel(app, view) {
         <div class="sa-card">
           <h3 style="margin-bottom:16px">All Registered Centres</h3>
 
-          ${rows.length ? `
-            <div style="overflow-x:auto">
-              <table style="width:100%;border-collapse:collapse;min-width:700px">
-                <thead>
-                  <tr style="text-align:left;color:#A78BFA;font-size:12px">
-                    <th style="padding:12px 8px">Centre</th>
-                    <th style="padding:12px 8px">Category</th>
-                    <th style="padding:12px 8px">Phone</th>
-                    <th style="padding:12px 8px">Subscription</th>
-                    <th style="padding:12px 8px">Payment</th>
-                    <th style="padding:12px 8px">Valid Till</th>
-                  </tr>
-                </thead>
+         ${rows.length ? `
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;min-width:800px">
+      <thead>
+        <tr style="text-align:left;color:#A78BFA;font-size:12px">
+          <th style="padding:12px 8px">Centre</th>
+          <th style="padding:12px 8px">Category</th>
+          <th style="padding:12px 8px">Phone</th>
+          <th style="padding:12px 8px">Subscription</th>
+          <th style="padding:12px 8px">Payment</th>
+          <th style="padding:12px 8px">Valid Till</th>
+          <th style="padding:12px 8px">Action</th>
+        </tr>
+      </thead>
 
-                <tbody>
-                  ${rows.map(c => `
-                    <tr style="border-top:1px solid rgba(139,92,246,.12);color:#E2D9F3;font-size:13px">
+      <tbody>
+        ${rows.map(c => `
+          <tr style="border-top:1px solid rgba(139,92,246,.12);color:#E2D9F3;font-size:13px">
 
-                      <td style="padding:12px 8px">
-                        <strong>${escapeHtml(c.name)}</strong>
-                        <div style="font-size:11px;color:#A78BFA">
-                          ${escapeHtml(c.address)}
-                        </div>
-                      </td>
+            <td style="padding:12px 8px">
+              <strong>${escapeHtml(c.name)}</strong>
+              <div style="font-size:11px;color:#A78BFA">
+                ${escapeHtml(c.address)}
+              </div>
+            </td>
 
-                      <td style="padding:12px 8px">
-                        ${c.category === 'physio' ? 'Physiotherapy' : 'Diagnostic Lab'}
-                      </td>
+            <td style="padding:12px 8px">
+              ${c.category === 'physio' ? 'Physiotherapy' : 'Diagnostic Lab'}
+            </td>
 
-                      <td style="padding:12px 8px">
-                        ${escapeHtml(c.phone)}
-                      </td>
+            <td style="padding:12px 8px">
+              ${escapeHtml(c.phone)}
+            </td>
 
-                      <td style="padding:12px 8px">
-                        ${escapeHtml(c.subscription_status)}
-                      </td>
+            <td style="padding:12px 8px">
+              ${escapeHtml(c.subscription_status)}
+            </td>
 
-                      <td style="padding:12px 8px">
-                        ${escapeHtml(c.payment_status)}
-                      </td>
+            <td style="padding:12px 8px">
+              ${escapeHtml(c.payment_status)}
+            </td>
 
-                      <td style="padding:12px 8px">
-                        ${escapeHtml(c.subscription_end || '—')}
-                      </td>
+            <td style="padding:12px 8px">
+              ${escapeHtml(c.subscription_end || '—')}
+            </td>
 
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          ` : `
-            <p style="color:#A78BFA;text-align:center;padding:24px">
-              No service centres added yet.
-            </p>
-          `}
+            <td style="padding:12px 8px">
+              <button
+                class="sa-btn"
+                style="background:#DC2626"
+                onclick="A.saDeleteCentre('${c.id}')">
+                Delete
+              </button>
+            </td>
 
-        </div>
-      </div>`;
-  },
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  </div>
+` : `
+  <p style="color:#A78BFA;text-align:center;padding:24px">
+    No service centres added yet.
+  </p>
+`}
     // =====================================================
   // ADD SERVICE CENTRE FORM
   // =====================================================
