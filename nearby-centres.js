@@ -207,8 +207,13 @@ proto._dmFetchNearby = async function(kind, user) {
   };
 
 proto.showNearbyCentreServices = function(kind, id) {
-  const item = (this._dmNearbyResults?.[kind] || []).find(x => x.id === id);
-  if (!item) return;
+  const item = (this._dmNearbyResults?.[kind] || [])
+    .find(x => String(x.id) === String(id));
+
+  if (!item) {
+    this.toast('Centre not found. Please search again.', 'error');
+    return;
+  }
 
   const services = String(item.services || '')
     .split(/\r?\n/)
@@ -220,52 +225,7 @@ proto.showNearbyCentreServices = function(kind, id) {
     return;
   }
 
-  document.getElementById('dm-nearby-service-modal')?.remove();
-
-   const modalRoot = document.getElementById('modal-root');
-  if (!modalRoot) {
-    this.toast('Booking modal is unavailable. Please refresh.', 'error');
-    return;
-  }
-
-  modalRoot.innerHTML = `
-    <div class="modal-ov" onclick="document.getElementById('modal-root').innerHTML=''">
-      <div class="modal" onclick="event.stopPropagation()" style="max-width:480px">
-        <div class="modal-h">
-          <h3>🏥 Select Centre Service</h3>
-          <button class="modal-x" onclick="document.getElementById('modal-root').innerHTML=''">✕</button>
-        </div>
-
-        <div class="modal-b">
-          <p style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:var(--s-3)">
-            ${esc(item.name)}
-          </p>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--s-3)">
-            ${services.map((service, index) => `
-              <div class="card"
-                style="padding:var(--s-4);cursor:pointer;border:1px solid var(--border)"
-                onclick="A.selectNearbyService('${kind}','${item.id}',${index})">
-                <div style="font-weight:600;font-size:var(--text-sm)">
-                  ${esc(service)}
-                </div>
-                <div style="font-size:var(--text-xs);color:var(--primary);margin-top:8px">
-                  Select service →
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="modal-f">
-          <button class="btn btn-g"
-            onclick="document.getElementById('modal-root').innerHTML=''">
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
+  location.hash = `#/customer/service-select/${kind}/${encodeURIComponent(id)}`;
 };
 proto.selectNearbyService = function(kind, id, serviceIndex) {
   const item = (this._dmNearbyResults?.[kind] || []).find(x => x.id === id);
