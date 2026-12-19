@@ -316,7 +316,8 @@ proto.selectNearbyService = function(kind, id, serviceIndex) {
       db.add = function(collection, record, ...rest) {
         if (collection === 'bpt_bookings' && selected && visitType === 'clinic') {
           record = { ...record, centreId: selected.id, centreName: selected.name,
-            centreAddress: selected.address, centreLat: selected.lat, centreLon: selected.lon };
+  centreAddress: selected.address, centreLat: selected.lat, centreLon: selected.lon,
+  centreService: selected.selectedService };
         }
         return add.call(this, collection, record, ...rest);
       };
