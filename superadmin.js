@@ -826,4 +826,57 @@ async viewSuperAdminPanel(app, view) {
       this.saSaveCentre(e.target);
     });
   },
+    // =====================================================
+  // SAVE SERVICE CENTRE TO SUPABASE
+  // =====================================================
+  async saSaveCentre(form) {
+    const sb = window.supabase;
+    const btn = form.querySelector('button[type="submit"]');
+
+    try {
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      const fd = new FormData(form);
+
+      const centre = {
+        name: fd.get('name').trim(),
+        category: fd.get('category'),
+        owner_name: fd.get('owner_name')?.trim() || null,
+        phone: fd.get('phone').trim(),
+        address: fd.get('address').trim(),
+        latitude: fd.get('latitude') ? Number(fd.get('latitude')) : null,
+        longitude: fd.get('longitude') ? Number(fd.get('longitude')) : null,
+        services: fd.get('services')?.trim() || null,
+        subscription_start: fd.get('subscription_start'),
+        subscription_end: fd.get('subscription_end'),
+        subscription_status: fd.get('subscription_status'),
+        payment_status: fd.get('payment_status')
+      };
+
+      if (centre.subscription_end < centre.subscription_start) {
+        throw new Error('Subscription end date cannot be before start date.');
+      }
+
+      const { error } = await sb
+        .from('service_centres')
+        .insert([centre]);
+
+      if (error) throw error;
+
+      this.toast('Service Centre added successfully!');
+
+      document.getElementById('sa-centre-form')?.remove();
+
+      await this.viewSuperAdminPanel(
+        document.getElementById('app'),
+        'centres'
+      );
+
+    } catch (error) {
+      this.toast(error.message || 'Unable to save centre.', 'error');
+      btn.disabled = false;
+      btn.textContent = 'Save Centre';
+    }
+  },
 }); // end superadmin mixin
