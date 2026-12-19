@@ -64,33 +64,52 @@ Object.assign(DormedsApp.prototype, {
     setTimeout(() => document.getElementById('sa_user')?.focus(), 300);
   },
 
-  saLogin() {
-    const username = document.getElementById('sa_user')?.value?.trim();
-    const password = document.getElementById('sa_pass')?.value;
-    const errEl = document.getElementById('sa-login-error');
+  async saLogin() {
+  const email = document.getElementById('sa_user')?.value?.trim();
+  const password = document.getElementById('sa_pass')?.value;
+  const errEl = document.getElementById('sa-login-error');
 
-    if (!username || !password) {
-      errEl.style.display = 'block';
-      errEl.textContent = 'Please enter username and password.';
-      return;
-    }
+  const showError = (message) => {
+    errEl.style.display = 'block';
+    errEl.textContent = message;
+  };
 
-    const user = this.db.verifyAdminPassword(username, password);
-    if (!user || user.role !== 'super_admin') {
-      errEl.style.display = 'block';
-      errEl.textContent = user ? '⛔ Access denied. Super Admin role required.' : '❌ Invalid username or password.';
-      // shake animation
-      const card = document.querySelector('.sa-login-card');
-      if (card) { card.style.animation = 'none'; card.offsetHeight; card.style.animation = 'popIn .4s'; }
-      return;
-    }
+  if (!email || !password) {
+    showError('Please enter email and password.');
+    return;
+  }
 
-    // Update last login
-    this.db.update('admin_users', user.id, { lastLogin: new Date().toISOString() });
-    this._setSaSession(user);
-    this.toast(`Welcome, ${user.name}! 🛡️`);
-    location.hash = '#/super-admin/dashboard';
-  },
+  if (!window.supabase) {
+    showError('Supabase connection not available. Please refresh.');
+    return;
+  }
+
+  const { data, error } = await window.supabase.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    showError('Invalid email or password.');
+    return;
+  }
+
+  const { data: admin, error: roleError } = await window.supabase
+    .from('app_admins')
+    .select('role')
+    .eq('user_id', data.user.id)
+    .eq('role', 'owner')
+    .maybeSingle();
+
+  if (roleError || !admin) {
+    await window.supabase.auth.signOut();
+    showError('Access denied. Super Admin permission required.');
+    return;
+  }
+
+  this.toast('Welcome to DORMEDS Super Admin! 🛡️');
+  location.hash = '#/super-admin/dashboard';
+},
 
   saLogout() {
     this._clearSaSession();
