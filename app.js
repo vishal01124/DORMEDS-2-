@@ -202,7 +202,7 @@ class DormedsApp {
       cart:()=>this.cCart(), checkout:()=>this.cCheckout(), prescription:()=>this.cPrescription(),
       tracking:()=>this.cTracking(p), orders:()=>this.cOrders(), profile:()=>this.cProfile(),
      services:()=>this.cServices(), bptbook:()=>this.cBptBook(p), labbook:()=>this.cLabBook(p),
-serviceSelect:()=>this.cNearbyServiceSelect(p),
+'service-select':()=>this.cNearbyServiceSelect(p),
       subscription:()=>this.cSubscription(), exercises:()=>this._wrapExerciseLib(),
       loyalty:()=>this.cLoyalty(), reminders:()=>this.cReminders(), health:()=>this.cHealthProfile(),
       support:()=>this.cSupport(),
