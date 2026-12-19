@@ -885,4 +885,33 @@ async viewSuperAdminPanel(app, view) {
       btn.textContent = 'Save Centre';
     }
   },
+    // =====================================================
+  // DELETE SERVICE CENTRE
+  // =====================================================
+  async saDeleteCentre(id) {
+    const confirmed = confirm(
+      'Are you sure you want to permanently delete this centre?'
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const { error } = await window.supabase
+        .from('service_centres')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+
+      this.toast('Service Centre deleted successfully!');
+
+      await this.viewSuperAdminPanel(
+        document.getElementById('app'),
+        'centres'
+      );
+
+    } catch (error) {
+      this.toast(error.message || 'Unable to delete centre.', 'error');
+    }
+  },
 }); // end superadmin mixin
