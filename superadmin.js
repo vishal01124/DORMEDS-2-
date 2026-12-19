@@ -742,4 +742,88 @@ async viewSuperAdminPanel(app, view) {
         </div>
       </div>`;
   },
+    // =====================================================
+  // ADD SERVICE CENTRE FORM
+  // =====================================================
+  saShowCentreForm() {
+    const oldForm = document.getElementById('sa-centre-form');
+    if (oldForm) oldForm.remove();
+
+    const form = document.createElement('div');
+    form.id = 'sa-centre-form';
+    form.style.cssText = `
+      position:fixed;inset:0;background:rgba(0,0,0,.75);
+      z-index:9999;display:flex;align-items:center;
+      justify-content:center;padding:16px;overflow-y:auto;
+    `;
+
+    form.innerHTML = `
+      <div class="sa-card" style="width:100%;max-width:600px;max-height:90vh;overflow-y:auto;background:#17152B">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+          <h2 style="color:#E2D9F3">➕ Add New Centre</h2>
+          <button class="sa-btn" onclick="document.getElementById('sa-centre-form').remove()">✕</button>
+        </div>
+
+        <form id="sa-new-centre-form">
+          <label>Centre Name *</label>
+          <input class="sa-inp" name="name" required placeholder="Centre name">
+
+          <label>Category *</label>
+          <select class="sa-inp" name="category" required>
+            <option value="physio">Physiotherapy</option>
+            <option value="lab">Diagnostic Lab</option>
+          </select>
+
+          <label>Owner Name</label>
+          <input class="sa-inp" name="owner_name" placeholder="Owner name">
+
+          <label>Phone *</label>
+          <input class="sa-inp" name="phone" required type="tel" placeholder="Phone number">
+
+          <label>Address *</label>
+          <textarea class="sa-inp" name="address" required placeholder="Full address"></textarea>
+
+          <label>Latitude</label>
+          <input class="sa-inp" name="latitude" type="number" step="any" placeholder="23.0225">
+
+          <label>Longitude</label>
+          <input class="sa-inp" name="longitude" type="number" step="any" placeholder="72.5714">
+
+          <label>Services</label>
+          <textarea class="sa-inp" name="services" placeholder="Services offered"></textarea>
+
+          <label>Subscription Start *</label>
+          <input class="sa-inp" name="subscription_start" type="date" required>
+
+          <label>Subscription End *</label>
+          <input class="sa-inp" name="subscription_end" type="date" required>
+
+          <label>Subscription Status</label>
+          <select class="sa-inp" name="subscription_status">
+            <option value="active">Active</option>
+            <option value="expired">Expired</option>
+            <option value="suspended">Suspended</option>
+          </select>
+
+          <label>Payment Status</label>
+          <select class="sa-inp" name="payment_status">
+            <option value="paid">Paid</option>
+            <option value="pending">Pending</option>
+            <option value="unpaid">Unpaid</option>
+          </select>
+
+          <button class="sa-btn" type="submit" style="width:100%;margin-top:20px">
+            Save Centre
+          </button>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(form);
+
+    document.getElementById('sa-new-centre-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.saSaveCentre(e.target);
+    });
+  },
 }); // end superadmin mixin
