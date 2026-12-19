@@ -9,15 +9,36 @@ Object.assign(DormedsApp.prototype, {
   // =====================================================
   // SUPER ADMIN BOOT — called from router
   // =====================================================
-  routeSuperAdmin(app, view) {
-    const session = this._getSaSession();
-    if (!session) {
-      this.viewSuperAdminLogin(app);
-      return;
-    }
-    this.viewSuperAdminPanel(app, view || 'dashboard');
-  },
+  async routeSuperAdmin(app, view) {
+  const sb = window.supabase;
 
+  if (!sb) {
+    this.viewSuperAdminLogin(app);
+    return;
+  }
+
+  const { data: { session }, error } = await sb.auth.getSession();
+
+  if (error || !session) {
+    this.viewSuperAdminLogin(app);
+    return;
+  }
+
+  const { data: admin, error: roleError } = await sb
+    .from('app_admins')
+    .select('role')
+    .eq('user_id', session.user.id)
+    .eq('role', 'owner')
+    .maybeSingle();
+
+  if (roleError || !admin) {
+    await sb.auth.signOut();
+    this.viewSuperAdminLogin(app);
+    return;
+  }
+
+  this.viewSuperAdminPanel(app, view || 'dashboard');
+},
   _getSaSession() {
     try { return JSON.parse(localStorage.getItem('dmed_sa_session') || 'null'); } catch { return null; }
   },
