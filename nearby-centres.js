@@ -228,7 +228,8 @@ proto.showNearbyCentreServices = function(kind, id) {
   location.hash = `#/customer/service-select/${kind}/${encodeURIComponent(id)}`;
 };
 proto.selectNearbyService = function(kind, id, serviceIndex) {
-  const item = (this._dmNearbyResults?.[kind] || []).find(x => x.id === id);
+  const item = (this._dmNearbyResults?.[kind] || [])
+    .find(x => String(x.id) === String(id));
   if (!item) return;
 
   const services = String(item.services || '')
@@ -242,15 +243,29 @@ proto.selectNearbyService = function(kind, id, serviceIndex) {
   this._dmNearbySelected = this._dmNearbySelected || {};
   this._dmNearbySelected[kind] = { ...item, selectedService };
 
-  const label = document.getElementById(`dm-nearby-${kind}-picked`);
-  if (label) {
-    label.textContent =
-      `Selected: ${item.name} · ${selectedService} · ${Number(item.distance || 0).toFixed(1)} km`;
+  if (kind === 'physio') {
+    location.hash = '#/customer/bptbook/details';
+    return;
   }
 
-  document.getElementById('dm-nearby-service-modal')?.remove();
-  this.renderNearbyCentres(kind);
-  this.toast('Centre and service selected successfully!');
+  if (kind === 'lab') {
+    const normalize = value => String(value || '')
+      .toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    const serviceName = normalize(selectedService);
+    const tests = this.db.get('lab_tests') || [];
+
+    const test = tests.find(t => normalize(t.name) === serviceName)
+      || tests.find(t => normalize(t.name).includes(serviceName)
+        || serviceName.includes(normalize(t.name)));
+
+    if (!test) {
+      this.toast('This service does not match a bookable lab test. Please contact the centre.', 'error');
+      return;
+    }
+
+    location.hash = `#/customer/labbook/${test.id}`;
+  }
 };
   proto.cNearbyServiceSelect = function(p) {
   const [kind, centreId] = String(p || '').split('/');
