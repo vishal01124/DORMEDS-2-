@@ -82,7 +82,37 @@ Object.assign(DormedsApp.prototype, {
   },
 
   // ===== BPT BOOKING SCREEN — FREE FOR ALL =====
-  cBptBook() {
+  cBptBook(stage) {
+    if (stage !== 'details') {
+      return `<div class="c-home">
+        <h2 style="font-size:var(--text-xl);margin-bottom:var(--s-2)">🧘 Book Physiotherapy</h2>
+        <p style="color:var(--text-secondary);margin-bottom:var(--s-4)">
+          First choose your visit type.
+        </p>
+
+        <input type="hidden" id="dmPhysioVisitType" value="home"/>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3);margin-bottom:var(--s-4)">
+          <div class="card" id="dm-physio-home"
+            onclick="document.getElementById('dmPhysioVisitType').value='home';document.getElementById('dm-physio-home').style.border='2px solid var(--primary)';document.getElementById('dm-physio-clinic').style.border='1px solid var(--border)'"
+            style="padding:var(--s-4);text-align:center;cursor:pointer;border:2px solid var(--primary)">
+            <div style="font-size:28px">🏠</div>
+            <strong>Home Visit</strong>
+          </div>
+
+          <div class="card" id="dm-physio-clinic"
+            onclick="document.getElementById('dmPhysioVisitType').value='clinic';document.getElementById('dm-physio-clinic').style.border='2px solid var(--primary)';document.getElementById('dm-physio-home').style.border='1px solid var(--border)'"
+            style="padding:var(--s-4);text-align:center;cursor:pointer;border:1px solid var(--border)">
+            <div style="font-size:28px">🏥</div>
+            <strong>Clinic Visit</strong>
+          </div>
+        </div>
+
+        <h3 style="margin-bottom:var(--s-3)">📍 Select Nearby Physiotherapy Centre</h3>
+        ${this._dmNearbyPanel ? this._dmNearbyPanel('physio') : '<p>Nearby centre finder unavailable.</p>'}
+      </div>`;
+    }
+
     const sessions = this.db.get('bpt_sessions');
 
     return `<div class="c-home">
