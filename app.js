@@ -6,8 +6,8 @@
 class DormedsApp {
   constructor() {
     this.db = new DormedsDB();
-    this.user = JSON.parse(localStorage.getItem('dmed_user') || 'null');
-    this.role = localStorage.getItem('dmed_role') || null;
+    this.user = null;
+    this.role = null;
     this.cart = this.db.get('cart');
     this.searchTimeout = null;
     this._ratingStars = 0;
@@ -127,73 +127,7 @@ class DormedsApp {
 
   go(role) { location.hash = `#/login/${role}`; }
 
-  // ===== LOGIN =====
-  viewLogin(app, role) {
-    const labels = { customer: '🛒 Customer', pharmacy: '🏪 Pharmacy', delivery: '🚴 Delivery', admin: '⚙️ Admin' };
-    const icons = { customer: '📱', pharmacy: '💊', delivery: '🏍️', admin: '🛡️' };
-    app.innerHTML = `
-    <div class="login">
-      <div class="login-card anim-up">
-        <div class="login-icon">${icons[role]}</div>
-        <h2>Welcome to DORMEDS</h2>
-        <p class="login-sub">${labels[role]} Login</p>
-        <div id="step1">
-          <div class="phone-row"><span class="phone-pre">🇮🇳 +91</span><input class="inp" type="tel" id="phoneInp" placeholder="Enter 10-digit number" maxlength="10" style="flex:1" /></div>
-          <button class="btn btn-p btn-block btn-lg" onclick="A.sendOtp('${role}')">Send OTP</button>
-        </div>
-        <div id="step2" style="display:none">
-          <p style="color:var(--text-secondary);font-size:var(--text-sm);margin-bottom:var(--s-4)">Enter the 4-digit OTP</p>
-          <div class="otp-row">
-            <input class="otp-box" type="text" maxlength="1" id="o1" oninput="A.otpNav(this,'o2')"/>
-            <input class="otp-box" type="text" maxlength="1" id="o2" oninput="A.otpNav(this,'o3')"/>
-            <input class="otp-box" type="text" maxlength="1" id="o3" oninput="A.otpNav(this,'o4')"/>
-            <input class="otp-box" type="text" maxlength="1" id="o4" oninput="A.verifyOtp('${role}')"/>
-          </div>
-          <button class="btn btn-p btn-block btn-lg" onclick="A.verifyOtp('${role}')">Verify & Login</button>
-          <p style="margin-top:var(--s-4);font-size:var(--text-sm);color:var(--text-muted)">Didn't receive? <span style="color:var(--primary);cursor:pointer;font-weight:600" onclick="A.sendOtp('${role}')">Resend</span></p>
-        </div>
-        <p style="margin-top:var(--s-6);font-size:11px;color:var(--text-muted)">Demo: Any 10-digit number · OTP: <strong>1234</strong></p>
-        <button class="btn btn-g" style="margin-top:var(--s-4)" onclick="location.hash='#/'">← Back</button>
-      </div>
-    </div>`;
-  }
-
-  sendOtp(role) {
-    const ph = document.getElementById('phoneInp').value;
-    if (!/^\d{10}$/.test(ph)) { this.toast('Enter valid 10-digit number', 'error'); return; }
-    document.getElementById('step1').style.display = 'none';
-    document.getElementById('step2').style.display = 'block';
-    this.toast('OTP sent to +91 ' + ph);
-    setTimeout(() => document.getElementById('o1')?.focus(), 200);
-  }
-
-  otpNav(el, next) { if (el.value.length === 1) document.getElementById(next)?.focus(); }
-
-  verifyOtp(role) {
-    const otp = ['o1','o2','o3','o4'].map(id => document.getElementById(id)?.value || '').join('');
-    if (otp !== '1234') { this.toast('Wrong OTP. Use 1234', 'error'); return; }
-    const users = {
-      customer:{id:'U1',name:'Rahul Sharma',role:'customer',avatar:'RS',phone:'9876543210'},
-      pharmacy:{id:'P1',name:'MedPlus',role:'pharmacy',avatar:'MP',phone:'9876500001'},
-      delivery:{id:'D1',name:'Ravi Kumar',role:'delivery',avatar:'RK',phone:'9876600001'},
-      admin:{id:'ADM-O1',name:'Vishal Sharma',role:'admin',avatar:'VS',phone:'0000000000'}
-    };
-    this.user = users[role]; this.role = role;
-    localStorage.setItem('dmed_user', JSON.stringify(this.user));
-    localStorage.setItem('dmed_role', role);
-    this.toast(`Welcome, ${this.user.name}!`);
-    // Admin goes to role selector, not dashboard
-    if (role === 'admin') { location.hash = '#/admin'; return; }
-    location.hash = `#/${role}/home`;
-  }
-
-  logout() {
-    this.user = null; this.role = null; this.adminRole = null;
-    localStorage.removeItem('dmed_user');
-    localStorage.removeItem('dmed_role');
-    localStorage.removeItem('dmed_admin_role');
-    location.hash = '#/';
-  }
+  // Authentication methods are supplied by secure-auth.js after Supabase initialization.
 
   // ===== CUSTOMER VIEWS =====
   viewCustomer(app, v, p) {
@@ -201,7 +135,7 @@ class DormedsApp {
       home:()=>this.cHome(), search:()=>this.cSearch(p), product:()=>this.cProduct(p),
       cart:()=>this.cCart(), checkout:()=>this.cCheckout(), prescription:()=>this.cPrescription(),
       tracking:()=>this.cTracking(p), orders:()=>this.cOrders(), profile:()=>this.cProfile(),
-     services:()=>this.cServices(), bptbook:()=>this.cBptBook(p), labbook:()=>this.cLabBook(p),
+     services:()=>this.cServices(), bptbook:()=>this.cBptBook(p), labbook:()=>this.cLabBook(p), 'physio-bookings':()=>this.cPhysioBookings(),
 'service-select':()=>this.cNearbyServiceSelect(p),
       subscription:()=>this.cSubscription(), exercises:()=>this._wrapExerciseLib(),
       loyalty:()=>this.cLoyalty(), reminders:()=>this.cReminders(), health:()=>this.cHealthProfile(),
@@ -209,7 +143,7 @@ class DormedsApp {
     };
     const content = (views[v] || views.home)();
     const cc = this.cart.length;
- const isInner = ['product','checkout','tracking','bptbook','labbook','service-select','exercises','loyalty','reminders','health','support'].includes(v);
+ const isInner = ['product','checkout','tracking','bptbook','labbook','service-select','physio-bookings','exercises','loyalty','reminders','health','support'].includes(v);
     const innerTitles = {product:'Product Detail',checkout:'Checkout',tracking:'Order Tracking',bptbook:'Book BPT Session',labbook:'Book Lab Test',exercises:'Exercise Library',loyalty:'DORM Coins',reminders:'Reminders',health:'Health Profile',support:'Customer Support'};
     const navItems = [
       {id:'home',icon:'🏠',l:'Home'},
@@ -262,7 +196,7 @@ class DormedsApp {
                     <span style="font-weight:700;font-size:var(--text-base);color:var(--text-secondary)">${[...navItems,...desktopExtra].find(i=>i.id===v)?.l||'Home'}</span>
                   </div>
                   <div style="display:flex;gap:var(--s-2)">
-                    <button class="hdr-btn" style="position:relative" onclick="A.showNotificationPanel()" id="notif-btn-desk">🔔<span class="dot-badge notif-badge-live" style="display:${this.db.unreadCount('U1')>0?'flex':'none'}">${this.db.unreadCount('U1')}</span></button>
+                    <button class="hdr-btn" style="position:relative" onclick="A.showNotificationPanel()" id="notif-btn-desk">🔔<span class="dot-badge notif-badge-live" style="display:${this.db.unreadCount(this.user?.id)>0?'flex':'none'}">${this.db.unreadCount(this.user?.id)}</span></button>
                     <button class="hdr-btn" onclick="location.hash='#/customer/cart'" style="position:relative">🛒${cc>0?`<span class="dot-badge">${cc}</span>`:''}</button>
                   </div>
                 </div>`}
@@ -282,7 +216,7 @@ class DormedsApp {
             <span style="font-weight:900;font-size:var(--text-base)">DORMEDS</span>
           </div>
           <div style="display:flex;gap:var(--s-2)">
-            <button class="hdr-btn" style="position:relative" onclick="A.showNotificationPanel()" id="notif-btn-mob">🔔<span class="dot-badge notif-badge-live" style="display:${this.db.unreadCount('U1')>0?'flex':'none'}">${this.db.unreadCount('U1')}</span></button>
+            <button class="hdr-btn" style="position:relative" onclick="A.showNotificationPanel()" id="notif-btn-mob">🔔<span class="dot-badge notif-badge-live" style="display:${this.db.unreadCount(this.user?.id)>0?'flex':'none'}">${this.db.unreadCount(this.user?.id)}</span></button>
             <button class="hdr-btn" onclick="location.hash='#/customer/cart'" style="position:relative">🛒${cc>0?`<span class="dot-badge">${cc}</span>`:''}</button>
           </div>
         </div>`}
@@ -298,7 +232,7 @@ class DormedsApp {
     const cats = this.db.get('categories');
     const meds = this.db.get('medicines');
     const pop = meds.filter(m => m.rat >= 4.4 && m.stock > 0).slice(0, 6);
-    const lastOrd = this.db.get('orders').find(o => o.uid === 'U1' && o.status === 'delivered');
+    const lastOrd = this.db.get('orders').find(o => o.uid === this.user?.id && o.status === 'delivered');
     const hr = new Date().getHours();
     const greet = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
     return `<div class="c-home">
@@ -433,12 +367,12 @@ class DormedsApp {
   }
 
   saveItem(id) {
-    const u = this.db.getOne('users','U1');
+    const u = this.db.getOne('users',this.user?.id);
     if (!u) return;
     const saved = u.saved || [];
     if (saved.includes(id)) { this.toast('Already in wishlist','info'); return; }
     saved.push(id);
-    this.db.update('users','U1',{saved});
+    this.db.update('users',this.user?.id,{saved});
     this.toast('Saved to wishlist! ❤️');
   }
 
@@ -541,7 +475,7 @@ class DormedsApp {
   // ---- Checkout ----
   cCheckout() {
     const sub = this.cartTotal(); const del = sub >= 300 ? 0 : 25; const total = sub + del;
-    const user = this.db.getOne('users', 'U1');
+    const user = this.db.getOne('users', this.user?.id);
     const phs = this.db.get('pharmacies').filter(p => p.status === 'approved').slice(0, 3);
     return `<div style="padding:var(--s-4)">
       <div style="margin-bottom:var(--s-6)"><h3 style="margin-bottom:var(--s-3)">📍 Delivery Address</h3>
@@ -589,7 +523,7 @@ class DormedsApp {
     const isEmergency = document.getElementById('emgCheck')?.checked || false;
     const selPay = document.querySelector('.pay-opt.sel .pay-name')?.textContent || 'UPI';
     const order = {
-      id:oid, uid:'U1', uName:this.user.name, phId:ph.id, phName:ph.name, dId:null, dName:null,
+      id:oid, uid:this.user?.id, uName:this.user.name, phId:ph.id, phName:ph.name, dId:null, dName:null,
       status:'pending', items:this.cart.map(c=>({mid:c.mid,name:c.name,qty:c.qty,price:c.price})),
       subtotal:sub, delFee:del, discount:0, total:sub+del,
       payMethod:selPay.includes('Cash')?'COD':selPay.includes('Card')?'Card':'UPI',
@@ -601,14 +535,14 @@ class DormedsApp {
     this.db.add('orders', order);
     this.cart = []; this.db.set('cart', this.cart);
     // Award loyalty coins
-    const earned = this.db.awardLoyaltyCoins('U1', order.total, `Order ${oid} — ₹${order.total} spent`);
+    const earned = this.db.awardLoyaltyCoins(this.user?.id, order.total, `Order ${oid} — ₹${order.total} spent`);
     if (earned > 0) {
-      this.db.addNotification('U1', { type:'offer', icon:'🪙', title:`+${earned} DORM Coins Earned!`, body:`You earned ${earned} coins for this order. Redeem for discounts.`, link:'#/customer/loyalty' });
+      this.db.addNotification(this.user?.id, { type:'offer', icon:'🪙', title:`+${earned} DORM Coins Earned!`, body:`You earned ${earned} coins for this order. Redeem for discounts.`, link:'#/customer/loyalty' });
     }
     // Apply coin discount if active
     const coinDisc = parseInt(localStorage.getItem('dmed_coin_discount') || '0');
     if (coinDisc > 0) { localStorage.removeItem('dmed_coin_discount'); this.toast(`₹${coinDisc} coin discount applied! ✅`); }
-    this.db.addNotification('U1', { type:'order', icon:'📦', title:'Order Placed!', body:`Order #${oid} placed. Total: ₹${order.total}.`, link:`#/customer/tracking/${oid}` });
+    this.db.addNotification(this.user?.id, { type:'order', icon:'📦', title:'Order Placed!', body:`Order #${oid} placed. Total: ₹${order.total}.`, link:`#/customer/tracking/${oid}` });
     this.showSuccess(oid);
   }
 
@@ -750,7 +684,7 @@ class DormedsApp {
 
   // ---- Orders ----
   cOrders() {
-    const ords = this.db.get('orders').filter(o => o.uid === 'U1').reverse();
+    const ords = this.db.get('orders').filter(o => o.uid === this.user?.id).reverse();
     const sc = {pending:'badge-w',accepted:'badge-i',preparing:'badge-i',packed:'badge-p',out_for_delivery:'badge-p',pending_physical_verification:'badge-w',completed:'badge-s',delivered:'badge-s',cancelled:'badge-e',delivery_failed:'badge-e'};
     const sl = {pending:'Pending',accepted:'Accepted',preparing:'Preparing',packed:'Packed',out_for_delivery:'On the Way',pending_physical_verification:'⏳ Verification',completed:'Completed',delivered:'Delivered',cancelled:'Cancelled',delivery_failed:'Failed'};
 
@@ -810,11 +744,11 @@ class DormedsApp {
 
   // ---- Profile ----
   cProfile() {
-    const u = this.db.getOne('users','U1') || this.user;
-    const ords = this.db.get('orders').filter(o=>o.uid==='U1');
+    const u = this.db.getOne('users',this.user?.id) || this.user;
+    const ords = this.db.get('orders').filter(o=>o.uid===this.user?.id);
     const spent = ords.reduce((s,o)=>s+o.total,0);
     const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    const coins = this.db.getLoyaltyBalance ? this.db.getLoyaltyBalance('U1') : 0;
+    const coins = this.db.getLoyaltyBalance ? this.db.getLoyaltyBalance(this.user?.id) : 0;
     return `<div class="prof">
       <div class="prof-head"><div class="avatar av-xl">${u?.avatar||'RS'}</div><h2>${u?.name||this.user?.name}</h2><p>+91 ${u?.phone||this.user?.phone}</p></div>
       <div class="prof-stats">
@@ -828,8 +762,8 @@ class DormedsApp {
       <div class="menu-list">
         <div class="menu-item" onclick="location.hash='#/customer/orders'"><div class="mi-icon" style="background:var(--primary-subtle);color:var(--primary)">📋</div><div class="mi-text"><h4>My Orders</h4><p>View order history</p></div><span class="mi-arrow">→</span></div>
         <div class="menu-item" onclick="location.hash='#/customer/health'"><div class="mi-icon" style="background:rgba(239,68,68,.1);color:#EF4444">❤️</div><div class="mi-text"><h4>Health Profile</h4><p>Vitals & records</p></div><span class="mi-arrow">→</span></div>
-        <div class="menu-item" onclick="location.hash='#/customer/loyalty'"><div class="mi-icon" style="background:rgba(251,191,36,.1);color:#F59E0B">🪙</div><div class="mi-text"><h4>DORM Coins</h4><p>${this.db.getLoyaltyBalance('U1')} coins · ₹${Math.floor(this.db.getLoyaltyBalance('U1')/10)} value</p></div><span class="mi-arrow">→</span></div>
-        <div class="menu-item" onclick="location.hash='#/customer/reminders'"><div class="mi-icon" style="background:rgba(139,92,246,.1);color:#8B5CF6">⏰</div><div class="mi-text"><h4>Medicine Reminders</h4><p>${this.db.get('reminder_schedules').filter(r=>r.userId==='U1'&&r.enabled).length} active</p></div><span class="mi-arrow">→</span></div>
+        <div class="menu-item" onclick="location.hash='#/customer/loyalty'"><div class="mi-icon" style="background:rgba(251,191,36,.1);color:#F59E0B">🪙</div><div class="mi-text"><h4>DORM Coins</h4><p>${this.db.getLoyaltyBalance(this.user?.id)} coins · ₹${Math.floor(this.db.getLoyaltyBalance(this.user?.id)/10)} value</p></div><span class="mi-arrow">→</span></div>
+        <div class="menu-item" onclick="location.hash='#/customer/reminders'"><div class="mi-icon" style="background:rgba(139,92,246,.1);color:#8B5CF6">⏰</div><div class="mi-text"><h4>Medicine Reminders</h4><p>${this.db.get('reminder_schedules').filter(r=>r.userId===this.user?.id&&r.enabled).length} active</p></div><span class="mi-arrow">→</span></div>
         <div class="menu-item" onclick="location.hash='#/customer/prescription'"><div class="mi-icon" style="background:var(--warning-bg);color:var(--warning)">📋</div><div class="mi-text"><h4>Prescriptions</h4><p>Upload & manage</p></div><span class="mi-arrow">→</span></div>
       </div>
       <div class="menu-list">
@@ -858,7 +792,7 @@ class DormedsApp {
   }
 
   reorder() {
-    const last = this.db.get('orders').find(o=>o.uid==='U1'&&o.status==='delivered');
+    const last = this.db.get('orders').find(o=>o.uid===this.user?.id&&o.status==='delivered');
     if (!last) { this.toast('No previous order found','info'); return; }
     last.items.forEach(i=>this.addCart(i.mid));
     location.hash='#/customer/cart';

@@ -47,29 +47,30 @@
 
   <script src="data.js"></script>
   <script src="app.js"></script>
-  <script src="services.js?v=20261219-2"></script>
-  <script src="services.js"></script>
+  <script src="secure-auth.js"></script>
+  <script src="services.js?v=20261220-1"></script>
   <script src="admin.js"></script>
   <script src="bpt.js"></script>
   <script src="superadmin.js"></script>
   <script src="reminders.js"></script>
   <script src="upgrade.js"></script>
-<script src="nearby-centres.js?v=20261219-2"></script>
+  <script src="nearby-centres.js?v=20261220-1"></script>
+  <script src="physio-booking.js?v=20261220-1"></script>
 
   <script>
-    window.A = new DormedsApp();
-    A.adminRole = localStorage.getItem('dmed_admin_role') || null;
-    A.init();
+    window.startDormeds = function () {
+      window.A = new DormedsApp();
+      A.init();
+    };
   </script>
 
   <script type="module">
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
-
     const supabaseUrl = 'https://qnykfkkppeolnmahwtfz.supabase.co';
     const supabaseKey = 'sb_publishable_GkgFOJiLgjxr3Vn9oXIYPg_CF1pfvaS';
-
     window.supabase = createClient(supabaseUrl, supabaseKey);
-    console.log('DORMEDS-2 Supabase initialized 🚀');
+    console.log('DORMEDS Supabase initialized');
+    window.startDormeds?.();
   </script>
 
   <script>

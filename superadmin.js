@@ -39,21 +39,6 @@ Object.assign(DormedsApp.prototype, {
 
   this.viewSuperAdminPanel(app, view || 'dashboard');
 },
-  _getSaSession() {
-    try { return JSON.parse(localStorage.getItem('dmed_sa_session') || 'null'); } catch { return null; }
-  },
-
-  _setSaSession(user) {
-    localStorage.setItem('dmed_sa_session', JSON.stringify({ ...user, loginAt: new Date().toISOString() }));
-  },
-
-  _clearSaSession() {
-    localStorage.removeItem('dmed_sa_session');
-  },
-
-  // =====================================================
-  // SUPER ADMIN LOGIN
-  // =====================================================
   viewSuperAdminLogin(app) {
     app.innerHTML = `
     <div class="sa-root">
@@ -137,7 +122,6 @@ async saLogout() {
       await window.supabase.auth.signOut();
     }
 
-    this._clearSaSession();
     this.toast('Super Admin session ended.', 'info');
     location.hash = '#/';
   },
@@ -157,6 +141,7 @@ async viewSuperAdminPanel(app, view) {
       { id:'delivery',  icon:'🚴', l:'Delivery Audit' },
       { id:'audit',     icon:'📝', l:'Audit Trail' },
       { id:'centres', icon:'🏥', l:'Service Centres' },
+      { id:'access', icon:'🔐', l:'Access Control' },
     ];
     const viewFns = {
       dashboard:   () => this.saDashboard(),
@@ -166,6 +151,7 @@ async viewSuperAdminPanel(app, view) {
       delivery:    () => this.saDeliveryAudit(),
       audit:       () => this.saAuditTrail(),
       centres:      () => this.saServiceCentres(),
+      access:       () => this.saAccessManagement(),
     };
     const content = await (viewFns[view] || viewFns.dashboard)();
     const pageTitle = navItems.find(i => i.id === view)?.l || 'Dashboard';
@@ -307,135 +293,86 @@ async viewSuperAdminPanel(app, view) {
   // =====================================================
   // SA ADMIN USERS MANAGEMENT
   // =====================================================
-  saAdminUsers() {
-    const admins = this.db.get('admin_users');
-    const roleBadges = {
-      super_admin: '<span class="sa-badge-sa">🛡️ Super Admin</span>',
-      admin: '<span class="sa-badge-admin">⚙️ Admin</span>',
-      ops: '<span class="sa-badge-ops">🚴 Ops</span>',
-    };
+  async saAdminUsers() {
+    const safe = value => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');
+    const { data: admins, error } = await window.supabase.from('user_profiles')
+      .select('user_id,full_name,phone,role,admin_role,status,created_at')
+      .eq('role','admin').order('created_at',{ascending:false});
+    if(error) return '<div class="sa-card"><h2>Admin Users</h2><p>'+String(error.message)+'</p></div>';
+    return `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-5)">
+      <div><h2 style="font-size:var(--text-xl);color:#E2D9F3">Admin Users</h2><p style="color:rgba(167,139,250,.6)">Database-backed admin accounts</p></div>
+      <button class="btn btn-p btn-sm" onclick="location.hash='#/super-admin/access'">+ Provision Admin</button></div>
+      <div class="sa-table-wrap"><table class="sa-table"><thead><tr><th>Name</th><th>Mobile</th><th>Role</th><th>Status</th><th>Created</th><th>Action</th></tr></thead><tbody>
+      ${(admins||[]).map(a=>`<tr><td>${safe(a.full_name)}</td><td>${safe(a.phone)}</td><td>${safe(a.admin_role||'admin')}</td><td>${safe(a.status)}</td><td>${a.created_at?new Date(a.created_at).toLocaleDateString('en-IN'):'—'}</td><td><button class="btn btn-g btn-sm" onclick="A.saSetProfileStatus('${a.user_id}','${a.status==='active'?'disabled':'active'}')">${a.status==='active'?'Disable':'Activate'}</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  },
 
-    return `
-    <div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-6)">
-        <div>
-          <h2 style="font-size:var(--text-xl);color:#E2D9F3">Admin Users</h2>
-          <p style="font-size:var(--text-sm);color:rgba(167,139,250,.5);margin-top:4px">${admins.length} users across all roles</p>
+  saShowCreateAdmin() { location.hash = '#/super-admin/access'; },
+
+  async saCreateAdmin() {
+    const full_name=document.getElementById('na_name')?.value?.trim();
+    const phone=document.getElementById('na_phone')?.value?.trim();
+    const admin_role=document.getElementById('na_role')?.value || 'support';
+    if(!full_name || !/^[6-9]\d{9}$/.test(phone||'')){this.toast('Enter full name and valid 10-digit mobile number.','error');return;}
+    const {data,error}=await window.supabase.functions.invoke('admin-provision-user',{body:{role:'admin',full_name,phone,admin_role}});
+    if(error || data?.error){this.toast(data?.error||error.message,'error');return;}
+    this.toast('Admin account provisioned. The user can sign in with mobile OTP.','success');
+    await this.viewSuperAdminPanel(document.getElementById('app'),'admins');
+  },
+
+  async saSetProfileStatus(userId,status) {
+    const {error}=await window.supabase.from('user_profiles').update({status}).eq('user_id',userId);
+    if(error){this.toast(error.message,'error');return;}
+    this.toast('Account status updated.','success');
+    await this.viewSuperAdminPanel(document.getElementById('app'),'admins');
+  },
+
+  async saAccessManagement() {
+    const safe = value => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');
+    const {data:profiles,error}=await window.supabase.from('user_profiles')
+      .select('user_id,full_name,phone,role,admin_role,centre_id,status,created_at')
+      .in('role',['admin','pharmacy','delivery','service_centre']).order('created_at',{ascending:false});
+    return `<div><h2 style="font-size:var(--text-xl);color:#E2D9F3">🔐 Staff Access Control</h2>
+      <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Users sign in with their registered mobile OTP.</p>
+      <div class="sa-card" style="margin-bottom:var(--s-5)"><h3>Provision a staff account</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px">
+          <div><label>Full name *</label><input class="sa-inp-dark" id="provision-name" placeholder="Full name"/></div>
+          <div><label>Mobile number *</label><input class="sa-inp-dark" id="provision-phone" maxlength="10" inputmode="numeric" placeholder="10-digit mobile"/></div>
+          <div><label>Account type</label><select class="sa-inp-dark" id="provision-role" onchange="document.getElementById('provision-admin-role').style.display=this.value==='admin'?'block':'none';document.getElementById('provision-centre-id').style.display=this.value==='service_centre'?'block':'none'">
+            <option value="pharmacy">Pharmacy</option><option value="delivery">Delivery Partner</option><option value="admin">Admin</option><option value="service_centre">Service Centre</option>
+          </select></div>
+          <div id="provision-admin-role" style="display:none"><label>Admin permission</label><select class="sa-inp-dark" id="provision-admin-value"><option value="support">Customer Care</option><option value="counsellor">Counsellor</option></select></div>
+          <div id="provision-centre-id" style="display:none"><label>Existing Service Centre UUID *</label><input class="sa-inp-dark" id="provision-centre-value" placeholder="Centre ID"/></div>
         </div>
-        <button class="btn btn-p btn-sm" onclick="A.saShowCreateAdmin()">+ Create Admin</button>
+        <button class="btn btn-p" style="margin-top:16px" onclick="A.saProvisionAccount()">Create Approved Account</button>
       </div>
-
-      <div id="sa-create-admin-form"></div>
-
-      <div class="sa-table-wrap">
-        <table class="sa-table">
-          <thead>
-            <tr>
-              <th>User</th><th>Username</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${admins.map(a => `
-            <tr>
-              <td style="font-weight:600;color:#E2D9F3">${a.name}</td>
-              <td><code style="background:rgba(139,92,246,.08);padding:2px 8px;border-radius:6px;font-size:12px">${a.username}</code></td>
-              <td>${roleBadges[a.role] || a.role}</td>
-              <td><span class="badge ${a.active ? 'badge-s' : 'badge-e'}">${a.active ? 'Active' : 'Inactive'}</span></td>
-              <td style="color:rgba(167,139,250,.5);font-size:12px">${a.lastLogin ? new Date(a.lastLogin).toLocaleString('en-IN') : 'Never'}</td>
-              <td>
-                <div style="display:flex;gap:8px">
-                  ${a.role !== 'super_admin' ? `
-                  <button class="btn btn-g btn-sm" style="color:rgba(167,139,250,.7)" onclick="A.saToggleAdmin('${a.id}','${a.active}')">${a.active ? 'Deactivate' : 'Activate'}</button>
-                  <button class="btn btn-g btn-sm" style="color:var(--error)" onclick="A.saDeleteAdmin('${a.id}','${a.name}')">Delete</button>
-                  ` : '<span style="color:rgba(167,139,250,.3);font-size:11px">Protected</span>'}
-                </div>
-              </td>
-            </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
+      <div class="sa-card"><h3>Provisioned accounts</h3>${error?'<p style="color:#F87171">'+String(error.message)+'</p>':`<div class="sa-table-wrap"><table class="sa-table"><thead><tr><th>Name</th><th>Mobile</th><th>Role</th><th>Centre ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${(profiles||[]).map(p=>`<tr><td>${safe(p.full_name)}</td><td>${safe(p.phone)}</td><td>${safe(p.admin_role||p.role)}</td><td>${safe(p.centre_id||'—')}</td><td>${safe(p.status)}</td><td><button class="btn btn-g btn-sm" onclick="A.saSetAccessStatus('${p.user_id}','${p.status==='active'?'disabled':'active'}')">${p.status==='active'?'Disable':'Activate'}</button></td></tr>`).join('')}</tbody></table></div>`}</div>
     </div>`;
   },
 
-  saShowCreateAdmin() {
-    const form = document.getElementById('sa-create-admin-form');
-    if (!form) return;
-    form.innerHTML = `
-    <div class="sa-card" style="margin-bottom:var(--s-6)">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-5)">
-        <h3 style="margin-bottom:0">+ Create New Admin</h3>
-        <button class="btn btn-g btn-sm" onclick="document.getElementById('sa-create-admin-form').innerHTML=''">✕ Close</button>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--s-4)">
-        <div>
-          <label style="font-size:11px;font-weight:600;color:rgba(139,92,246,.6);display:block;margin-bottom:6px;text-transform:uppercase">FULL NAME</label>
-          <input class="sa-inp-dark" id="na_name" placeholder="e.g. Priya Reddy"/>
-        </div>
-        <div>
-          <label style="font-size:11px;font-weight:600;color:rgba(139,92,246,.6);display:block;margin-bottom:6px;text-transform:uppercase">USERNAME</label>
-          <input class="sa-inp-dark" id="na_user" placeholder="e.g. priya_ops"/>
-        </div>
-        <div>
-          <label style="font-size:11px;font-weight:600;color:rgba(139,92,246,.6);display:block;margin-bottom:6px;text-transform:uppercase">ROLE</label>
-          <select class="sa-inp-dark" id="na_role">
-            <option value="admin">⚙️ Admin</option>
-            <option value="ops">🚴 Ops</option>
-          </select>
-        </div>
-        <div>
-          <label style="font-size:11px;font-weight:600;color:rgba(139,92,246,.6);display:block;margin-bottom:6px;text-transform:uppercase">PASSWORD</label>
-          <input class="sa-inp-dark" type="password" id="na_pass" placeholder="Set password"/>
-        </div>
-        <div>
-          <label style="font-size:11px;font-weight:600;color:rgba(139,92,246,.6);display:block;margin-bottom:6px;text-transform:uppercase">EMAIL</label>
-          <input class="sa-inp-dark" type="email" id="na_email" placeholder="admin@dormeds.com"/>
-        </div>
-      </div>
-      <div style="margin-top:var(--s-5)">
-        <button class="btn btn-p" onclick="A.saCreateAdmin()">💾 Create Admin User</button>
-      </div>
-    </div>`;
+  async saProvisionAccount() {
+    const full_name=document.getElementById('provision-name')?.value?.trim();
+    const phone=document.getElementById('provision-phone')?.value?.trim();
+    const role=document.getElementById('provision-role')?.value;
+    const admin_role=document.getElementById('provision-admin-value')?.value;
+    const centre_id=document.getElementById('provision-centre-value')?.value?.trim();
+    if(!full_name || !/^[6-9]\d{9}$/.test(phone||'')){this.toast('Enter full name and valid 10-digit mobile number.','error');return;}
+    if(role==='service_centre' && !centre_id){this.toast('Enter the existing service centre UUID.','error');return;}
+    const body={role,full_name,phone};
+    if(role==='admin') body.admin_role=admin_role;
+    if(role==='service_centre') body.centre_id=centre_id;
+    const {data,error}=await window.supabase.functions.invoke('admin-provision-user',{body});
+    if(error || data?.error){this.toast(data?.error||error.message,'error');return;}
+    this.toast('Account created and approved. Sign in using mobile OTP.','success');
+    await this.viewSuperAdminPanel(document.getElementById('app'),'access');
   },
 
-  saCreateAdmin() {
-    const name  = document.getElementById('na_name')?.value?.trim();
-    const uname = document.getElementById('na_user')?.value?.trim();
-    const role  = document.getElementById('na_role')?.value;
-    const pass  = document.getElementById('na_pass')?.value;
-    const email = document.getElementById('na_email')?.value?.trim();
-
-    if (!name || !uname || !pass) { this.toast('Fill all required fields', 'error'); return; }
-    // Check unique username
-    const existing = this.db.get('admin_users').find(a => a.username === uname);
-    if (existing) { this.toast('Username already exists', 'error'); return; }
-
-    this.db.add('admin_users', {
-      id: 'ADM' + Date.now(), username: uname, name,
-      password_b64: btoa(pass), role, active: true,
-      email: email || '', createdAt: new Date().toISOString(), lastLogin: null
-    });
-    document.getElementById('sa-create-admin-form').innerHTML = '';
-    this.toast(`Admin "${name}" created successfully! ✅`);
-    this.routeSuperAdmin(document.getElementById('app'), 'admins');
+  async saSetAccessStatus(userId,status) {
+    const {error}=await window.supabase.from('user_profiles').update({status}).eq('user_id',userId);
+    if(error){this.toast(error.message,'error');return;}
+    this.toast('Access status updated.','success');
+    await this.viewSuperAdminPanel(document.getElementById('app'),'access');
   },
 
-  saToggleAdmin(id, currentActive) {
-    const isActive = currentActive === 'true' || currentActive === true;
-    this.db.update('admin_users', id, { active: !isActive });
-    this.toast(`Admin ${isActive ? 'deactivated' : 'activated'}`);
-    this.routeSuperAdmin(document.getElementById('app'), 'admins');
-  },
-
-  saDeleteAdmin(id, name) {
-    if (!confirm(`Delete admin "${name}"? This cannot be undone.`)) return;
-    this.db.remove('admin_users', id);
-    this.toast(`Admin "${name}" deleted.`);
-    this.routeSuperAdmin(document.getElementById('app'), 'admins');
-  },
-
-  // =====================================================
-  // SA ALL ORDERS VIEW
-  // =====================================================
   saAllOrders() {
     const orders = this.db.get('orders').reverse();
     const sc = {
@@ -703,7 +640,7 @@ async viewSuperAdminPanel(app, view) {
           <tr style="border-top:1px solid rgba(139,92,246,.12);color:#E2D9F3;font-size:13px">
 
             <td style="padding:12px 8px">
-              <strong>${escapeHtml(c.name)}</strong>
+              <strong>${escapeHtml(c.name)}</strong><div style="font-size:10px;color:#8B83A8;overflow-wrap:anywhere">ID: ${escapeHtml(c.id)}</div>
               <div style="font-size:11px;color:#A78BFA">
                 ${escapeHtml(c.address)}
               </div>

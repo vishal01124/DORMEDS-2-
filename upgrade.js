@@ -814,7 +814,7 @@ Object.assign(DormedsApp.prototype, {
 
   // ---- Customer: Open Support ----
   cSupport() {
-    const tickets = this.db.get('support_tickets').filter(t => t.userId === 'U1').reverse();
+    const tickets = this.db.get('support_tickets').filter(t => t.userId === this.user?.id).reverse();
     return `
     <div style="padding:var(--s-4)">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-5)">
@@ -867,7 +867,7 @@ Object.assign(DormedsApp.prototype, {
 
   // ---- New Ticket Modal ----
   showNewTicketModal() {
-    const orders = this.db.get('orders').filter(o => o.uid === 'U1').reverse().slice(0, 5);
+    const orders = this.db.get('orders').filter(o => o.uid === this.user?.id).reverse().slice(0, 5);
     document.getElementById('modal-root').innerHTML = `
     <div class="modal-ov" onclick="document.getElementById('modal-root').innerHTML=''">
     <div class="modal" onclick="event.stopPropagation()" style="max-width:480px">
@@ -917,7 +917,7 @@ Object.assign(DormedsApp.prototype, {
     if (!subject || !desc) { this.toast('Fill all required fields', 'error'); return; }
     const id = 'TK' + Date.now().toString(36).toUpperCase();
     const ticket = {
-      id, userId:'U1', userName: this.user?.name || 'Rahul Sharma',
+      id, userId:this.user?.id, userName: this.user?.name || 'Customer',
       userPhone: this.user?.phone || '9876543210',
       category: cat, subject, description: desc,
       orderId: orderId || null, status:'open', priority:'medium',
@@ -929,7 +929,7 @@ Object.assign(DormedsApp.prototype, {
     this.db.add('support_tickets', ticket);
     document.getElementById('modal-root').innerHTML = '';
     this.toast(`🎟️ Ticket #${id} raised! We'll respond within 24 hours.`);
-    this.db.addNotification('U1', { type:'system', icon:'🎧', title:'Support Ticket Created', body:`Your ticket #${id} is open. Expected response: within 24 hours.`, link:'#/customer/support' });
+    this.db.addNotification(this.user?.id, { type:'system', icon:'🎧', title:'Support Ticket Created', body:`Your ticket #${id} is open. Expected response: within 24 hours.`, link:'#/customer/support' });
     this.route();
   },
 
@@ -1199,7 +1199,7 @@ Object.assign(DormedsApp.prototype, {
       chatArea.appendChild(div);
       chatArea.scrollTop = chatArea.scrollHeight;
     }
-    this.db.addNotification(tickets[i]?.userId || 'U1', { type:'system', icon:'🎧', title:'Support Reply', body:`Agent replied to ticket #${ticketId}: "${text.substring(0,40)}..."`, link:'#/customer/support' });
+    this.db.addNotification(tickets[i]?.userId || this.user?.id, { type:'system', icon:'🎧', title:'Support Reply', body:`Agent replied to ticket #${ticketId}: "${text.substring(0,40)}..."`, link:'#/customer/support' });
     this.toast('Reply sent ✅');
   },
 
