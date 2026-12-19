@@ -46,7 +46,7 @@ Object.assign(DormedsApp.prototype, {
 
           <div class="sa-inp-wrap">
             <span class="sa-inp-icon">👤</span>
-            <input class="sa-inp" type="text" id="sa_user" placeholder="Username" autocomplete="username"
+           <input class="sa-inp" type="email" id="sa_user" placeholder="Super Admin Email" autocomplete="username"
               onkeydown="if(event.key==='Enter')document.getElementById('sa_pass').focus()"/>
           </div>
           <div class="sa-inp-wrap">
