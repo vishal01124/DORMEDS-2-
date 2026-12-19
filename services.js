@@ -114,7 +114,7 @@ Object.assign(DormedsApp.prototype, {
     }
 
     const sessions = this.db.get('bpt_sessions');
-
+    const selected = this._dmNearbySelected?.physio;
     return `<div class="c-home">
       <h2 style="font-size:var(--text-xl);margin-bottom:var(--s-2)">🧘 Book Physiotherapy Session</h2>
       <p style="color:var(--text-secondary);font-size:var(--text-sm);margin-bottom:var(--s-5)">Certified BPT therapists · Home & clinic visits available · <strong style="color:var(--success)">Free for all users</strong></p>
@@ -141,10 +141,24 @@ Object.assign(DormedsApp.prototype, {
     type="tel" inputmode="numeric" maxlength="10"
     placeholder="10-digit mobile number" required/>
 </div>
-        <div class="inp-grp" style="margin-bottom:var(--s-4)">
-          <label style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;display:block">CONDITION / COMPLAINT</label>
-          <input class="inp" id="bpt_condition" placeholder="e.g. Lower back pain, Shoulder stiffness, Sport injury"/>
-        </div>
+       <div class="card" style="padding:var(--s-4);margin-bottom:var(--s-4)">
+  <h4 style="margin-bottom:var(--s-2)">Booking Summary</h4>
+  <p><strong>Visit Type:</strong> ${selected?.visitType === 'clinic' ? 'Clinic Visit' : 'Home Visit'}</p>
+  <p><strong>Centre:</strong> ${esc(selected?.name || '')}</p>
+  <p><strong>Selected Therapy:</strong> ${esc(selected?.selectedService || '')}</p>
+</div>
+
+<input type="hidden" id="bpt_visit_type"
+  value="${selected?.visitType || 'home'}"/>
+
+${selected?.visitType !== 'clinic' ? `
+  <div class="inp-grp" style="margin-bottom:var(--s-4)">
+    <label>Complete Home Address *</label>
+    <textarea class="inp" id="bpt_patient_address"
+      rows="3"
+      placeholder="House no., street, area, city, PIN code"></textarea>
+  </div>
+` : ''}
 
         <div class="inp-grp" style="margin-bottom:var(--s-4)">
           <label style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;display:block">VISIT TYPE</label>
