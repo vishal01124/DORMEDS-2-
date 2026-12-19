@@ -143,8 +143,6 @@ Object.assign(DormedsApp.prototype, {
   ${this._dmNearbyPanel ? this._dmNearbyPanel('physio') : '<p>Nearby centre finder unavailable.</p>'}
 </div>
         </div>
-
-        <div class="inp-grp" style="margin-bottom:var(--s-4)">
         <div class="inp-grp" style="margin-bottom:var(--s-4)">
   <label>Appointment Date *</label>
   <input class="inp" type="date" id="bpt_date"
