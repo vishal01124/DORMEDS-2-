@@ -166,9 +166,6 @@ proto._dmFetchNearby = async function(kind, user) {
       '<div class="dm-nearby-state">Unable to load centres. Please try again.</div>';
   }
 };
-   
-  this.renderNearbyCentres(kind);
-};
   proto.renderNearbyCentres = function(kind) {
     const root = document.getElementById(`dm-nearby-${kind}-results`);
     if (!root) return;
