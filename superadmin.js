@@ -745,9 +745,11 @@ async viewSuperAdminPanel(app, view) {
   </div>
 ` : `
   <p style="color:#A78BFA;text-align:center;padding:24px">
-    No service centres added yet.
-  </p>
+    </p>
 `}
+        </div>
+      </div>`;
+  },
     // =====================================================
   // ADD SERVICE CENTRE FORM
   // =====================================================
