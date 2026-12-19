@@ -206,16 +206,80 @@ proto._dmFetchNearby = async function(kind, user) {
       '<p class="dm-nearby-attribution">Place data © OpenStreetMap contributors. Confirm the centre’s services, phone number and opening hours before visiting.</p>';
   };
 
-  proto.selectNearbyCentre = function(kind, id) {
-    const item = (this._dmNearbyResults?.[kind] || []).find(x => x.id === id);
-    if (!item) return;
-    this._dmNearbySelected = this._dmNearbySelected || {};
-    this._dmNearbySelected[kind] = item;
-    const label = document.getElementById(`dm-nearby-${kind}-picked`);
-    if (label) label.textContent = `Selected: ${item.name} · ${item.distance.toFixed(1)} km`;
-    this.renderNearbyCentres(kind);
-  };
+proto.showNearbyCentreServices = function(kind, id) {
+  const item = (this._dmNearbyResults?.[kind] || []).find(x => x.id === id);
+  if (!item) return;
 
+  const services = String(item.services || '')
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  if (!services.length) {
+    this.toast('This centre has not listed its services yet.', 'error');
+    return;
+  }
+
+  document.getElementById('dm-nearby-service-modal')?.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'dm-nearby-service-modal';
+  modal.style.cssText = `
+    position:fixed;inset:0;background:rgba(0,0,0,.7);
+    z-index:99999;display:flex;align-items:center;
+    justify-content:center;padding:18px;
+  `;
+
+  modal.innerHTML = `
+    <div style="background:var(--card,#fff);color:var(--text,#222);
+      width:100%;max-width:420px;padding:22px;border-radius:14px;">
+      <h3 style="margin:0 0 8px;">Select a Service</h3>
+      <p style="margin:0 0 16px;">${esc(item.name)}</p>
+      <div style="display:grid;gap:10px;">
+        ${services.map((service, index) => `
+          <button type="button" class="btn btn-p"
+            style="width:100%;text-align:left;"
+            onclick="A.selectNearbyService('${kind}','${item.id}',${index})">
+            ${esc(service)}
+          </button>
+        `).join('')}
+      </div>
+      <button type="button" class="btn btn-s"
+        style="width:100%;margin-top:15px;"
+        onclick="document.getElementById('dm-nearby-service-modal').remove()">
+        Cancel
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+};
+
+proto.selectNearbyService = function(kind, id, serviceIndex) {
+  const item = (this._dmNearbyResults?.[kind] || []).find(x => x.id === id);
+  if (!item) return;
+
+  const services = String(item.services || '')
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  const selectedService = services[serviceIndex];
+  if (!selectedService) return;
+
+  this._dmNearbySelected = this._dmNearbySelected || {};
+  this._dmNearbySelected[kind] = { ...item, selectedService };
+
+  const label = document.getElementById(`dm-nearby-${kind}-picked`);
+  if (label) {
+    label.textContent =
+      `Selected: ${item.name} · ${selectedService} · ${Number(item.distance || 0).toFixed(1)} km`;
+  }
+
+  document.getElementById('dm-nearby-service-modal')?.remove();
+  this.renderNearbyCentres(kind);
+  this.toast('Centre and service selected successfully!');
+};
   // Add the GPS panel to the existing screens without replacing their original UI.
   const oldBpt = proto.cBptBook;
   if (typeof oldBpt === 'function') {
