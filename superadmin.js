@@ -58,11 +58,6 @@ Object.assign(DormedsApp.prototype, {
           <button class="sa-btn" onclick="A.saLogin()">🔐 Access Super Admin</button>
 
           <div class="sa-back" onclick="location.hash='#/'">← Back to DORMEDS</div>
-
-          <div class="sa-creds-hint">
-            <strong style="color:rgba(167,139,250,.8)">Demo Credentials:</strong><br/>
-            Username: <strong>superadmin</strong> &nbsp;|&nbsp; Password: <strong>Admin@1234</strong>
-          </div>
         </div>
       </div>
     </div>`;
