@@ -241,7 +241,15 @@ proto.selectNearbyService = function(kind, id, serviceIndex) {
   if (!selectedService) return;
 
   this._dmNearbySelected = this._dmNearbySelected || {};
-  this._dmNearbySelected[kind] = { ...item, selectedService };
+  const visitType = kind === 'physio'
+  ? (document.getElementById('dmPhysioVisitType')?.value || 'home')
+  : (document.getElementById('dmLabVisitType')?.value || 'home');
+
+this._dmNearbySelected[kind] = {
+  ...item,
+  selectedService,
+  visitType
+};
 
   if (kind === 'physio') {
     location.hash = '#/customer/bptbook/details';
