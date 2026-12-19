@@ -597,5 +597,143 @@ async viewSuperAdminPanel(app, view) {
       </div>
     </div>`;
   },
+    // =====================================================
+  // SA SERVICE CENTRES
+  // =====================================================
+  async saServiceCentres() {
+    const sb = window.supabase;
 
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[ch]));
+
+    const { data: centres, error } = await sb
+      .from('service_centres')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return `
+        <div class="sa-card">
+          <h2>🏥 Service Centres</h2>
+          <p style="color:#F87171">
+            Unable to load centres: ${escapeHtml(error.message)}
+          </p>
+        </div>`;
+    }
+
+    const rows = centres || [];
+
+    const active = rows.filter(c =>
+      c.subscription_status === 'active' &&
+      c.payment_status === 'paid' &&
+      c.subscription_end >= new Date().toISOString().slice(0, 10)
+    ).length;
+
+    return `
+      <div>
+        <h2 style="font-size:var(--text-xl);color:#E2D9F3;margin-bottom:var(--s-2)">
+          🏥 Service Centres
+        </h2>
+
+        <p style="color:rgba(167,139,250,.65);margin-bottom:20px">
+          Manage subscribed physiotherapy centres and diagnostic labs.
+        </p>
+
+        <div class="sa-card" style="margin-bottom:20px">
+          <div style="display:flex;gap:24px;flex-wrap:wrap">
+
+            <div>
+              <div style="font-size:12px;color:#A78BFA">Total Centres</div>
+              <strong style="font-size:24px;color:#E2D9F3">${rows.length}</strong>
+            </div>
+
+            <div>
+              <div style="font-size:12px;color:#A78BFA">Active & Paid</div>
+              <strong style="font-size:24px;color:#34D399">${active}</strong>
+            </div>
+
+            <div>
+              <div style="font-size:12px;color:#A78BFA">Physiotherapy</div>
+              <strong style="font-size:24px;color:#E2D9F3">
+                ${rows.filter(c => c.category === 'physio').length}
+              </strong>
+            </div>
+
+            <div>
+              <div style="font-size:12px;color:#A78BFA">Diagnostic Labs</div>
+              <strong style="font-size:24px;color:#E2D9F3">
+                ${rows.filter(c => c.category === 'lab').length}
+              </strong>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="sa-card">
+          <h3 style="margin-bottom:16px">All Registered Centres</h3>
+
+          ${rows.length ? `
+            <div style="overflow-x:auto">
+              <table style="width:100%;border-collapse:collapse;min-width:700px">
+                <thead>
+                  <tr style="text-align:left;color:#A78BFA;font-size:12px">
+                    <th style="padding:12px 8px">Centre</th>
+                    <th style="padding:12px 8px">Category</th>
+                    <th style="padding:12px 8px">Phone</th>
+                    <th style="padding:12px 8px">Subscription</th>
+                    <th style="padding:12px 8px">Payment</th>
+                    <th style="padding:12px 8px">Valid Till</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  ${rows.map(c => `
+                    <tr style="border-top:1px solid rgba(139,92,246,.12);color:#E2D9F3;font-size:13px">
+
+                      <td style="padding:12px 8px">
+                        <strong>${escapeHtml(c.name)}</strong>
+                        <div style="font-size:11px;color:#A78BFA">
+                          ${escapeHtml(c.address)}
+                        </div>
+                      </td>
+
+                      <td style="padding:12px 8px">
+                        ${c.category === 'physio' ? 'Physiotherapy' : 'Diagnostic Lab'}
+                      </td>
+
+                      <td style="padding:12px 8px">
+                        ${escapeHtml(c.phone)}
+                      </td>
+
+                      <td style="padding:12px 8px">
+                        ${escapeHtml(c.subscription_status)}
+                      </td>
+
+                      <td style="padding:12px 8px">
+                        ${escapeHtml(c.payment_status)}
+                      </td>
+
+                      <td style="padding:12px 8px">
+                        ${escapeHtml(c.subscription_end || '—')}
+                      </td>
+
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : `
+            <p style="color:#A78BFA;text-align:center;padding:24px">
+              No service centres added yet.
+            </p>
+          `}
+
+        </div>
+      </div>`;
+  },
 }); // end superadmin mixin
