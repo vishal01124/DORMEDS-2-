@@ -199,7 +199,7 @@ proto._dmFetchNearby = async function(kind, user) {
             ${item.phone ? `<a class="btn btn-g btn-sm" href="tel:${encodeURIComponent(item.phone)}">Call</a>` : ''}
             <a class="btn btn-g btn-sm" target="_blank" rel="noopener" href="${directions}">Directions ↗</a>
             <button type="button" class="btn ${selected ? 'btn-s' : 'btn-p'} btn-sm"
-              onclick="A.selectNearbyCentre('${kind}','${item.id}')">${selected ? '✓ Selected' : 'Select centre'}</button>
+              onclick="A.showNearbyCentreServices('${kind}','${item.id}')">${selected ? '✓ Selected' : 'Select centre'}</button>
           </div>
         </article>`;
       }).join('') +
