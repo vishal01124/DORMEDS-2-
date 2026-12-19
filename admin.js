@@ -17,7 +17,7 @@ Object.assign(DormedsApp.prototype, {
           <p style="color:var(--text-secondary);margin-bottom:var(--s-8)">Welcome back, <strong>${adminUser?.name||'Admin'}</strong>. Select your panel.</p>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--s-4);margin-bottom:var(--s-6)">
             <div class="role-c" onclick="A.enterAdminRole('owner')" id="role-owner" style="border-color:var(--primary)">
-              <span class="rc-icon">👑</span><h3>Owner</h3><p>Full system control & analytics</p>
+            <h3>Owner</h3><p>Full system control & analytics</p>
             </div>
             <div class="role-c" onclick="A.enterAdminRole('support')" id="role-support" style="border-color:var(--warning)">
               <span class="rc-icon">🎧</span><h3>Customer Care</h3><p>Tickets & order support</p>
