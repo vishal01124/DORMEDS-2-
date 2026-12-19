@@ -146,7 +146,9 @@ async saLogout() {
   // SUPER ADMIN PANEL SHELL
   // =====================================================
   viewSuperAdminPanel(app, view) {
-    const session = this._getSaSession();
+   const session = window.supabase?.auth?.getUser
+      ? (await window.supabase.auth.getUser()).data?.user
+      : null;
     const navItems = [
       { id:'dashboard', icon:'📊', l:'Dashboard' },
       { id:'admins',    icon:'👥', l:'Admin Users' },
