@@ -16,7 +16,7 @@ Object.assign(DormedsApp.prototype, {
           <h1 style="font-size:var(--text-3xl);margin-bottom:var(--s-2)">Admin Panel</h1>
           <p style="color:var(--text-secondary);margin-bottom:var(--s-8)">Welcome back, <strong>${adminUser?.name||'Admin'}</strong>. Select your panel.</p>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--s-4);margin-bottom:var(--s-6)">
-            <div class="role-c" onclick="A.enterAdminRole('owner')" id="role-owner" style="border-color:var(--primary)">
+            <div class="role-c" onclick="location.hash='#/super-admin'" id="role-owner" style="border-color:var(--primary)">
             <h3>Super Admin</h3><p>Full platform control & analytics</p>
             </div>
             <div class="role-c" onclick="A.enterAdminRole('support')" id="role-support" style="border-color:var(--warning)">
