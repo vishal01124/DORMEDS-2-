@@ -83,6 +83,10 @@ class DormedsApp {
     }
     const [, role, view, param] = hash.match(/#\/([^/]+)\/?([^/]*)\/?(.*)/) || [];
     if (role === 'login') { this.viewLogin(app, view); return; }
+    if (role === 'owner-login') {
+  this.viewOwnerLogin(app);
+  return;
+}
     // Admin sub-roles
     if (role.startsWith('admin-')) {
       const adminRole = role.replace('admin-','');
