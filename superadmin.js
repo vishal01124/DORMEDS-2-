@@ -640,9 +640,15 @@ async viewSuperAdminPanel(app, view) {
           🏥 Service Centres
         </h2>
 
-        <p style="color:rgba(167,139,250,.65);margin-bottom:20px">
-          Manage subscribed physiotherapy centres and diagnostic labs.
-        </p>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px">
+          <p style="color:rgba(167,139,250,.65);margin:0">
+            Manage subscribed physiotherapy centres and diagnostic labs.
+          </p>
+
+          <button class="sa-btn" onclick="A.saShowCentreForm()">
+            + Add New Centre
+          </button>
+        </div>
 
         <div class="sa-card" style="margin-bottom:20px">
           <div style="display:flex;gap:24px;flex-wrap:wrap">
