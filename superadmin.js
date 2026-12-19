@@ -156,6 +156,7 @@ async viewSuperAdminPanel(app, view) {
       { id:'counselling', icon:'🩺', l:'Counselling Logs' },
       { id:'delivery',  icon:'🚴', l:'Delivery Audit' },
       { id:'audit',     icon:'📝', l:'Audit Trail' },
+      { id:'centres', icon:'🏥', l:'Service Centres' },
     ];
     const viewFns = {
       dashboard:   () => this.saDashboard(),
