@@ -99,7 +99,18 @@ Object.assign(DormedsApp.prototype, {
 
       <div class="card" style="padding:var(--s-5);margin-bottom:var(--s-4)">
         <h4 style="margin-bottom:var(--s-4)">📋 Session Details</h4>
+        <div class="inp-grp" style="margin-bottom:var(--s-4)">
+  <label>Patient Full Name *</label>
+  <input class="inp" id="bpt_patient_name"
+    placeholder="Enter patient name" required/>
+</div>
 
+<div class="inp-grp" style="margin-bottom:var(--s-4)">
+  <label>Mobile Number *</label>
+  <input class="inp" id="bpt_patient_phone"
+    type="tel" inputmode="numeric" maxlength="10"
+    placeholder="10-digit mobile number" required/>
+</div>
         <div class="inp-grp" style="margin-bottom:var(--s-4)">
           <label style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;display:block">CONDITION / COMPLAINT</label>
           <input class="inp" id="bpt_condition" placeholder="e.g. Lower back pain, Shoulder stiffness, Sport injury"/>
@@ -120,9 +131,27 @@ Object.assign(DormedsApp.prototype, {
             </label>
           </div>
           <input type="hidden" id="bpt_visit_type" value="home"/>
+          <div id="bptHomeAddress" style="margin-bottom:var(--s-4)">
+  <label>Complete Home Address *</label>
+  <textarea class="inp" id="bpt_patient_address"
+    rows="3"
+    placeholder="House no., street, area, city, PIN code"></textarea>
+</div>
+
+<div id="bptClinicFields" style="display:none;margin-bottom:var(--s-4)">
+  <h4 style="margin-bottom:var(--s-3)">🏥 Select Physiotherapy Centre</h4>
+  ${this._dmNearbyPanel ? this._dmNearbyPanel('physio') : '<p>Nearby centre finder unavailable.</p>'}
+</div>
         </div>
 
         <div class="inp-grp" style="margin-bottom:var(--s-4)">
+        <div class="inp-grp" style="margin-bottom:var(--s-4)">
+  <label>Appointment Date *</label>
+  <input class="inp" type="date" id="bpt_date"
+    min="${new Date(Date.now() + 86400000).toISOString().split('T')[0]}"
+    value="${new Date(Date.now() + 86400000).toISOString().split('T')[0]}"
+    required/>
+</div>
           <label style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;display:block">SELECT DAY & SLOT</label>
           <div style="overflow-x:auto;display:flex;gap:var(--s-2);padding-bottom:var(--s-2);margin-bottom:var(--s-3)">
             ${sessions.map((s,i)=>`<div class="day-tab ${i===0?'on':''}" id="day-${s.id}" onclick="A.selectDay('${s.id}')" style="flex-shrink:0;padding:var(--s-2) var(--s-4);border-radius:var(--r-full);border:1.5px solid ${i===0?'var(--primary)':'var(--border)'};cursor:pointer;font-size:var(--text-sm);font-weight:${i===0?'600':'400'};background:${i===0?'var(--primary-subtle)':'transparent'};white-space:nowrap">${s.day}</div>`).join('')}
@@ -142,14 +171,25 @@ Object.assign(DormedsApp.prototype, {
     </div>`;
   },
 
-  selectVisitType(type) {
-    document.getElementById('bpt_visit_type').value = type;
-    document.getElementById('vopt-home').style.border = type==='home'?'2px solid var(--primary)':'2px solid var(--border)';
-    document.getElementById('vopt-home').style.background = type==='home'?'var(--primary-subtle)':'transparent';
-    document.getElementById('vopt-clinic').style.border = type==='clinic'?'2px solid var(--primary)':'2px solid var(--border)';
-    document.getElementById('vopt-clinic').style.background = type==='clinic'?'var(--primary-subtle)':'transparent';
-  },
+selectVisitType(type) {
+  document.getElementById('bpt_visit_type').value = type;
 
+  document.getElementById('vopt-home').style.border =
+    type === 'home' ? '2px solid var(--primary)' : '2px solid var(--border)';
+  document.getElementById('vopt-home').style.background =
+    type === 'home' ? 'var(--primary-subtle)' : 'transparent';
+
+  document.getElementById('vopt-clinic').style.border =
+    type === 'clinic' ? '2px solid var(--primary)' : '2px solid var(--border)';
+  document.getElementById('vopt-clinic').style.background =
+    type === 'clinic' ? 'var(--primary-subtle)' : 'transparent';
+
+  const homeAddress = document.getElementById('bptHomeAddress');
+  const clinicFields = document.getElementById('bptClinicFields');
+
+  if (homeAddress) homeAddress.style.display = type === 'home' ? 'block' : 'none';
+  if (clinicFields) clinicFields.style.display = type === 'clinic' ? 'block' : 'none';
+},
   selectDay(sessionId) {
     const sessions = this.db.get('bpt_sessions');
     const s = sessions.find(s=>s.id===sessionId);
@@ -170,27 +210,87 @@ Object.assign(DormedsApp.prototype, {
     document.getElementById('bpt_slot').value = slot;
   },
 
-  confirmBptBooking() {
-    const condition = document.getElementById('bpt_condition')?.value?.trim();
-    const day = document.getElementById('bpt_day')?.value;
-    const slot = document.getElementById('bpt_slot')?.value;
-    const visitType = document.getElementById('bpt_visit_type')?.value || 'home';
-    const therapist = document.getElementById('bpt_therapist')?.value;
-    if (!condition) { this.toast('Please describe your condition', 'error'); return; }
-    if (!slot) { this.toast('Please select a time slot', 'error'); return; }
-    const now = new Date();
-    this.db.add('bpt_bookings', {
-      id: 'BB'+Date.now(), userId:'U1', day, slot, visitType, therapist,
-      condition, price: 0, status:'confirmed',
-      address:'42, Sector 15, Noida, UP 201301', usedCredit: false,
-      createdAt:now.toISOString(), sessionDate: 'Upcoming '+day
-    });
-    this.toast(`✅ BPT Session booked! Your nearby therapist will contact you for ${day} at ${slot}.`);
-    location.hash = '#/customer/services';
-  },
+ 
+confirmBptBooking() {
+  const condition = document.getElementById('bpt_condition')?.value?.trim();
+  const name = document.getElementById('bpt_patient_name')?.value?.trim();
+  const phone = document.getElementById('bpt_patient_phone')?.value?.trim();
+  const address = document.getElementById('bpt_patient_address')?.value?.trim();
+  const date = document.getElementById('bpt_date')?.value;
+  const day = document.getElementById('bpt_day')?.value;
+  const slot = document.getElementById('bpt_slot')?.value;
+  const visitType = document.getElementById('bpt_visit_type')?.value || 'home';
+  const therapist = document.getElementById('bpt_therapist')?.value;
+  const selected = this._dmNearbySelected?.physio;
+
+  if (!name) {
+    this.toast('Please enter patient name.', 'error');
+    return;
+  }
+
+  if (!/^[6-9]\d{9}$/.test(phone)) {
+    this.toast('Enter a valid 10-digit mobile number.', 'error');
+    return;
+  }
+
+  if (!condition) {
+    this.toast('Please describe your condition.', 'error');
+    return;
+  }
+
+  if (!date || date < new Date(Date.now() + 86400000).toISOString().split('T')[0]) {
+    this.toast('Please select a valid appointment date.', 'error');
+    return;
+  }
+
+  if (!slot || !day) {
+    this.toast('Please select an available day and time slot.', 'error');
+    return;
+  }
+
+  if (visitType === 'home' && !address) {
+    this.toast('Please enter your complete home address.', 'error');
+    return;
+  }
+
+  if (visitType === 'clinic' && !selected) {
+    this.toast('Please select a physiotherapy centre and service.', 'error');
+    return;
+  }
+
+  const now = new Date();
+
+  this.db.add('bpt_bookings', {
+    id: 'BB' + Date.now(),
+    userId: 'U1',
+    patientName: name,
+    patientPhone: phone,
+    condition,
+    day,
+    bookingDate: date,
+    slot,
+    visitType,
+    therapist,
+    centreId: visitType === 'clinic' ? selected.id : null,
+    centreName: visitType === 'clinic' ? selected.name : null,
+    centreAddress: visitType === 'clinic' ? selected.address : null,
+    centreService: visitType === 'clinic' ? selected.selectedService : null,
+    address: visitType === 'home' ? address : null,
+    price: 0,
+    status: 'confirmed',
+    usedCredit: false,
+    createdAt: now.toISOString(),
+    sessionDate: date + ' (' + day + ')'
+  });
+
+  this.toast('Physiotherapy booking confirmed successfully!');
+  location.hash = '#/customer/services';
+},
+
 
   // ===== LAB BOOKING SCREEN =====
-  cLabBook() {
+ cLabBook(testId) {
+   if (testId) return this.cLabCheckout(testId);
     const tests = this.db.get('lab_tests');
     const cats = [...new Set(tests.map(t=>t.category))];
     const { active } = this.db.checkSubscription('U1');
@@ -217,6 +317,126 @@ Object.assign(DormedsApp.prototype, {
             </div>`).join('')}
         </div>`).join('')}
     </div>`;
+  },
+
+  // ===== PROFESSIONAL LAB CHECKOUT PAGE =====
+  cLabCheckout(testId) {
+    const t = this.db.getOne('lab_tests', testId);
+    if (!t) {
+      this.toast('Selected test was not found.', 'error');
+      location.hash = '#/customer/labbook';
+      return '';
+    }
+
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const minDate = tomorrow.toISOString().split('T')[0];
+
+    const nearbyPanel = this._dmNearbyPanel
+      ? this._dmNearbyPanel('lab')
+      : '<p>Nearby laboratory finder is unavailable.</p>';
+
+    const slots = [
+      '06:00 AM','07:00 AM','08:00 AM',
+      '09:00 AM','10:00 AM','11:00 AM'
+    ];
+
+    return `
+      <div class="c-home" style="max-width:850px;margin:auto">
+        <button class="btn btn-g btn-sm"
+          onclick="location.hash='#/customer/labbook'">
+          ← Back to Tests
+        </button>
+
+        <div style="margin:var(--s-4) 0">
+          <h2 style="font-size:var(--text-xl)">🧪 Book Your Lab Test</h2>
+          <p style="color:var(--text-secondary);font-size:var(--text-sm)">
+            Enter your details and schedule your appointment.
+          </p>
+        </div>
+
+        <div class="card" style="padding:var(--s-4);margin-bottom:var(--s-4)">
+          <div style="display:flex;align-items:center;gap:var(--s-3)">
+            <div style="font-size:32px">${t.icon}</div>
+            <div style="flex:1">
+              <div style="font-weight:700">${t.name}</div>
+              <div style="font-size:12px;color:var(--text-muted)">
+                Report in ${t.reportTime}
+              </div>
+            </div>
+            <div style="font-weight:700;color:var(--primary)">₹${t.price}</div>
+          </div>
+        </div>
+
+        <div class="card" style="padding:var(--s-4);margin-bottom:var(--s-4)">
+          <h3 style="margin-bottom:var(--s-4)">👤 Patient Details</h3>
+
+          <div class="inp-grp" style="margin-bottom:var(--s-3)">
+            <label>Patient Full Name *</label>
+            <input class="inp" id="labPatientName"
+              placeholder="Enter patient name" required/>
+          </div>
+
+          <div class="inp-grp">
+            <label>Mobile Number *</label>
+            <input class="inp" id="labPatientPhone"
+              type="tel" inputmode="numeric" maxlength="10"
+              placeholder="10-digit mobile number" required/>
+          </div>
+        </div>
+
+        <div class="card" style="padding:var(--s-4);margin-bottom:var(--s-4)">
+          <h3 style="margin-bottom:var(--s-3)">📍 Collection Method</h3>
+
+          <label style="display:flex;gap:10px;align-items:center;padding:var(--s-3);border:1px solid var(--border);border-radius:var(--r-md);margin-bottom:var(--s-3)">
+            <input type="checkbox" id="homeCol" checked
+              onchange="
+                document.getElementById('labHomeFields').style.display=this.checked?'block':'none';
+                document.getElementById('labCentreFields').style.display=this.checked?'none':'block';
+              "/>
+            <span>🏠 Home Sample Collection (+₹50)</span>
+          </label>
+
+          <div id="labHomeFields">
+            <label>Complete Home Address *</label>
+            <textarea class="inp" id="labPatientAddress"
+              rows="3" placeholder="House no., street, area, city, PIN code"></textarea>
+          </div>
+
+          <div id="labCentreFields" style="display:none">
+            <h4 style="margin-bottom:var(--s-2)">Select Diagnostic Laboratory</h4>
+            ${nearbyPanel}
+          </div>
+        </div>
+
+        <div class="card" style="padding:var(--s-4);margin-bottom:var(--s-4)">
+          <h3 style="margin-bottom:var(--s-3)">📅 Appointment Schedule</h3>
+
+          <div class="inp-grp" style="margin-bottom:var(--s-4)">
+            <label>Appointment Date *</label>
+            <input class="inp" type="date" id="labDate"
+              min="${minDate}" value="${minDate}" required/>
+          </div>
+
+          <label style="display:block;margin-bottom:var(--s-2)">
+            Available Time Slot *
+          </label>
+          <div class="slot-grid" style="grid-template-columns:repeat(3,1fr)">
+            ${slots.map(sl => `
+              <div class="slot-item" onclick="A.selectSlot(this,'${sl}')">
+                ${sl}
+              </div>
+            `).join('')}
+          </div>
+          <input type="hidden" id="bpt_slot" value=""/>
+        </div>
+
+        <button class="btn btn-p btn-block btn-lg"
+          onclick="A.confirmLabBooking('${testId}')">
+          Confirm Lab Test Booking →
+        </button>
+      </div>
+    `;
   },
 
   showLabBookModal(testId) {
@@ -257,23 +477,79 @@ Object.assign(DormedsApp.prototype, {
       </div></div>`;
   },
 
-  confirmLabBooking(testId) {
-    const t = this.db.getOne('lab_tests', testId);
-    const date = document.getElementById('labDate')?.value;
-    const slot = document.getElementById('bpt_slot')?.value;
-    const homeCol = document.getElementById('homeCol')?.checked;
-    if (!slot) { this.toast('Please select a time slot', 'error'); return; }
-    const price = t.price + (homeCol && t.homeCollection ? 50 : 0);
-    this.db.add('lab_bookings', {
-      id:'LB'+Date.now(), userId:'U1', testId, testName:t.name,
-      homeCollection:!!homeCol, slot, bookingDate:date, price,
-      status:'confirmed', address:'42, Sector 15, Noida, UP 201301', reportUrl:null,
-      createdAt:new Date().toISOString()
-    });
-    document.getElementById('modal-root').innerHTML = '';
-    this.toast(`✅ Lab test booked for ${date} at ${slot}!`);
-    location.hash = '#/customer/services';
-  },
+ 
+confirmLabBooking(testId) {
+  const t = this.db.getOne('lab_tests', testId);
+  if (!t) {
+    this.toast('Selected test not found.', 'error');
+    return;
+  }
+
+  const name = document.getElementById('labPatientName')?.value.trim();
+  const phone = document.getElementById('labPatientPhone')?.value.trim();
+  const date = document.getElementById('labDate')?.value;
+  const slot = document.getElementById('bpt_slot')?.value;
+  const homeCol = document.getElementById('homeCol')?.checked;
+  const address = document.getElementById('labPatientAddress')?.value.trim();
+  const selected = this._dmNearbySelected?.lab;
+
+  if (!name) {
+    this.toast('Please enter patient name.', 'error');
+    return;
+  }
+
+  if (!/^[6-9]\d{9}$/.test(phone)) {
+    this.toast('Enter a valid 10-digit mobile number.', 'error');
+    return;
+  }
+
+  if (!date || date < new Date(Date.now() + 86400000).toISOString().split('T')[0]) {
+    this.toast('Please select a valid appointment date.', 'error');
+    return;
+  }
+
+  if (!slot) {
+    this.toast('Please select a time slot.', 'error');
+    return;
+  }
+
+  if (homeCol && !address) {
+    this.toast('Please enter complete home address.', 'error');
+    return;
+  }
+
+  if (!homeCol && !selected) {
+    this.toast('Please select a laboratory and its service.', 'error');
+    return;
+  }
+
+  const price = t.price + (homeCol && t.homeCollection ? 50 : 0);
+
+  this.db.add('lab_bookings', {
+    id: 'LB' + Date.now(),
+    userId: 'U1',
+    testId,
+    testName: t.name,
+    patientName: name,
+    patientPhone: phone,
+    homeCollection: !!homeCol,
+    address: homeCol ? address : selected.address,
+    centreId: homeCol ? null : selected.id,
+    centreName: homeCol ? null : selected.name,
+    centreAddress: homeCol ? null : selected.address,
+    centreService: homeCol ? null : selected.selectedService,
+    slot,
+    bookingDate: date,
+    price,
+    status: 'confirmed',
+    reportUrl: null,
+    createdAt: new Date().toISOString()
+  });
+
+  this.toast('Lab test booking confirmed successfully!');
+  location.hash = '#/customer/services';
+},
+
 
   downloadReport(bookingId) {
     const b = this.db.getOne('lab_bookings', bookingId);
