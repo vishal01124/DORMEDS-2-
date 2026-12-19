@@ -203,8 +203,7 @@ Object.assign(DormedsApp.prototype, {
         <div class="sec-h"><h3>${cat}</h3></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--s-3);margin-bottom:var(--s-5)">
           ${tests.filter(t=>t.category===cat).map(t=>`
-            <div class="card" style="padding:var(--s-4);cursor:pointer" onclick="A.showLabBookModal('${t.id}')">
-              <div style="display:flex;align-items:center;gap:var(--s-3)">
+            <div class="card" style="padding:var(--s-4);cursor:pointer" onclick="location.hash='#/customer/labbook/${t.id}'">              <div style="display:flex;align-items:center;gap:var(--s-3)">
                 <div style="font-size:28px;width:48px;height:48px;background:var(--success-bg);border-radius:var(--r-md);display:flex;align-items:center;justify-content:center">${t.icon}</div>
                 <div style="flex:1">
                   <div style="font-weight:600;font-size:var(--text-sm)">${t.name}</div>
