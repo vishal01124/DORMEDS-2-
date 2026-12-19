@@ -132,7 +132,11 @@ Object.assign(DormedsApp.prototype, {
   location.hash = '#/super-admin/dashboard';
 },
 
-  saLogout() {
+async saLogout() {
+    if (window.supabase) {
+      await window.supabase.auth.signOut();
+    }
+
     this._clearSaSession();
     this.toast('Super Admin session ended.', 'info');
     location.hash = '#/';
