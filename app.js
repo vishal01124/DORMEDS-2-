@@ -201,14 +201,15 @@ class DormedsApp {
       home:()=>this.cHome(), search:()=>this.cSearch(p), product:()=>this.cProduct(p),
       cart:()=>this.cCart(), checkout:()=>this.cCheckout(), prescription:()=>this.cPrescription(),
       tracking:()=>this.cTracking(p), orders:()=>this.cOrders(), profile:()=>this.cProfile(),
-      services:()=>this.cServices(), bptbook:()=>this.cBptBook(p), labbook:()=>this.cLabBook(p),
+     services:()=>this.cServices(), bptbook:()=>this.cBptBook(p), labbook:()=>this.cLabBook(p),
+serviceSelect:()=>this.cNearbyServiceSelect(p),
       subscription:()=>this.cSubscription(), exercises:()=>this._wrapExerciseLib(),
       loyalty:()=>this.cLoyalty(), reminders:()=>this.cReminders(), health:()=>this.cHealthProfile(),
       support:()=>this.cSupport(),
     };
     const content = (views[v] || views.home)();
     const cc = this.cart.length;
-    const isInner = ['product','checkout','tracking','bptbook','labbook','exercises','loyalty','reminders','health','support'].includes(v);
+ const isInner = ['product','checkout','tracking','bptbook','labbook','service-select','exercises','loyalty','reminders','health','support'].includes(v);
     const innerTitles = {product:'Product Detail',checkout:'Checkout',tracking:'Order Tracking',bptbook:'Book BPT Session',labbook:'Book Lab Test',exercises:'Exercise Library',loyalty:'DORM Coins',reminders:'Reminders',health:'Health Profile',support:'Customer Support'};
     const navItems = [
       {id:'home',icon:'🏠',l:'Home'},
