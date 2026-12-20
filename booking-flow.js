@@ -54,19 +54,24 @@ P.reviewCareBooking=function(){
  const payload={p_centre_id:x.centre.id,p_patient_name:name,p_patient_phone:'+91'+phone,p_home_address:x.visit==='home'?address+', PIN '+pin:null,p_landmark:x.visit==='home'?landmark||null:null,p_appointment_date:d,p_slot_start:s.slot_start,p_slot_end:s.slot_end};
  if(x.kind==='physio')Object.assign(payload,{p_therapy:x.service.service_name,p_visit_type:x.visit,p_patient_age:age,p_medical_condition:condition,p_patient_notes:notes||null,p_payment_method:x.visit==='home'?'pay_at_home':'pay_at_centre'});
  else Object.assign(payload,{p_test_name:x.service.service_name,p_collection_method:x.visit});
- this._bookingDraft={payload:Object.freeze(payload),kind:x.kind,summary:[['Patient',name+' · '+phone],['Centre',x.centre.name],['Service',x.service.service_name],['Visit',visit(x.kind,x.visit)],['Address',payload.p_home_address||x.centre.address],['Landmark',landmark||'—'],['Appointment',d+' · '+s.slot_start.slice(0,5)+'–'+s.slot_end.slice(0,5)],['Charges',money(x.charge)],['Payment',pay(x.visit)+' · Pending']]};
+ this._bookingDraft={payload:Object.freeze(payload),kind:x.kind,serviceId:x.service.id,charge:x.charge,summary:[['Patient',name+' · '+phone],['Centre',x.centre.name],['Service',x.service.service_name],['Visit',visit(x.kind,x.visit)],['Address',payload.p_home_address||x.centre.address],['Landmark',landmark||'—'],['Appointment',d+' · '+s.slot_start.slice(0,5)+'–'+s.slot_end.slice(0,5)],['Charges',money(x.charge)],['Payment',pay(x.visit)+' · Pending']]};
  const el=document.getElementById('care-review');el.innerHTML='<h3>Booking summary</h3>'+this._bookingDraft.summary.map(r=>'<p><strong>'+esc(r[0])+':</strong> '+esc(r[1])+'</p>').join('')+'<p>Booking ID will be generated after successful submission.</p><button id="care-confirm" class="btn btn-p btn-block" onclick="A.submitReviewedBooking()">Confirm booking</button>';el.scrollIntoView({block:'nearest'});
 };
 P.submitReviewedBooking=async function(){
  const draft=this._bookingDraft,btn=document.getElementById('care-confirm'),root=document.getElementById('care-review');if(!draft||this._bookingBusy||!btn)return;
  this._bookingBusy=true;btn.disabled=true;btn.textContent='Submitting…';
  try{
- const {data,error:e}=await window.supabase.rpc(draft.kind==='physio'?'create_physio_booking':'create_lab_booking',draft.payload);
+ const {data,error:e}=await window.supabase.rpc('confirm_care_booking',{p_kind:draft.kind,p_service_id:draft.serviceId,p_expected_charge:draft.charge,p_payload:draft.payload});
  if(e||!data?.booking_code)throw e||new Error('No booking confirmation returned. Check booking history before retrying.');
  if(document.getElementById('care-review')!==root)return;
  document.querySelector('.c-home').innerHTML='<div class="dm-care-card"><h2>Booking request submitted</h2><p>Booking ID: <strong>'+esc(data.booking_code)+'</strong></p><p>Status: Pending Confirmation</p>'+draft.summary.map(r=>'<p>'+esc(r[0])+': '+esc(r[0]==='Charges'?money(data.charge??data.total_charge):r[1])+'</p>').join('')+'<button class="btn btn-p" onclick="location.hash=\'#/customer/physio-bookings\'">View My Bookings</button></div>';
  this._bookingDraft=null;this._bookingChoice=null;
  }catch(e){error(this,e.message||'Booking failed.');if(btn.isConnected){btn.disabled=false;btn.textContent='Confirm booking';}}finally{this._bookingBusy=false;}
+};
+P.cancelCareBooking=async function(kind,id){
+ if(!window.confirm('Cancel this upcoming unpaid appointment?'))return;
+ const {error:e}=await window.supabase.rpc('cancel_care_booking',{p_kind:kind,p_booking_id:id});if(e)return error(this,e.message);
+ this.toast('Booking cancelled.','success');await this.loadCustomerPhysioBookings();
 };
 P.loadCareNotifications=async function(host){
  if(!host||!this.user?.id)return;

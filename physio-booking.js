@@ -212,6 +212,7 @@
           <p><strong>${esc(b.centre_name)}</strong> · ${esc(b.centre_phone||'')}</p><p>${esc(b.therapy)} · ${b.visit_type==='home'?'Home Visit':'Clinic Visit'}</p>
           <p>${esc(b.appointment_date)} · ${esc(b.slot_start.slice(0,5))}–${esc(b.slot_end.slice(0,5))}</p>
           <p>Payment: ${esc(b.payment_status)} · ${b.charge==null?'Charge to be confirmed':'₹'+b.charge}</p>
+          ${['pending_confirmation','accepted'].includes(b.status)&&b.payment_status==='pending'?'<button class="btn btn-g btn-sm" onclick="A.cancelCareBooking(\'physio\',\''+b.id+'\')">Cancel booking</button>':''}
           ${b.status==='rejected'?'<p style="color:var(--warning);margin-top:8px">The centre could not accept this slot. Please choose another available slot or centre.</p><button class="btn btn-p btn-sm" style="margin-top:8px" onclick="location.hash=\'#/customer/bptbook\'">Choose another slot / centre</button>':''}
         </div>`).join('')||'<p>No physiotherapy bookings yet.</p>';
       this._subscribePhysioNotifications();
@@ -279,6 +280,7 @@
     },
 
     async markPhysioPaymentPaid(id) {
+      if(!window.confirm('Confirm that payment was actually received and verified.'))return;
       const {error}=await window.supabase.rpc('set_physio_payment_paid',{p_booking_id:id});
       if(error){this.toast(error.message,'error');return;}
       this.toast('Payment marked paid after centre verification.','success');
