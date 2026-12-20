@@ -27,3 +27,6 @@ jobs:
 
       - name: Smoke test centre onboarding contract
         run: node tests/centre-registration-smoke.cjs
+
+      - name: Smoke test approval network recovery
+        run: node tests/centre-approval-recovery-smoke.cjs

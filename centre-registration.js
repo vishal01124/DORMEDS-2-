@@ -44,12 +44,12 @@ const oldAccess=P.saAccessManagement;
 P.saAccessManagement=async function(){
  const old=await oldAccess.apply(this,arguments);
  const {data:rows,error}=await window.supabase.from('centre_registration_requests').select('*').order('created_at',{ascending:false});
- if(error)return '<div class="sa-card"><h3>Centre registration requests</h3><p>Apply migration 008 to enable onboarding.</p></div>'+old;
+ if(error)return '<div class="sa-card"><h3>Centre registration requests</h3><p>Unable to load requests: '+esc(error.message||'Connection failed')+'</p><button class="btn btn-g" onclick="A.route()">Retry loading</button></div>'+old;
  const {data:centres,error:ce}=await window.supabase.from('service_centres').select('id,name,category,auth_user_id,subscription_status,subscription_end').order('name');
  const list=centres||[],options=list.filter(c=>!c.auth_user_id&&!(rows||[]).some(r=>r.centre_id===c.id&&['invited','approved'].includes(r.status))).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+' — '+esc(c.category)+'</option>').join('');
- const queue='<div class="sa-card" style="margin-bottom:16px"><h2>Centre registration requests ('+(rows||[]).filter(r=>r.status==='pending').length+' pending)</h2>'+((rows||[]).map(r=>{
+ const queue='<div class="sa-card" style="margin-bottom:16px"><h2>Centre registration requests ('+(rows||[]).filter(r=>r.status==='pending').length+' pending)</h2><button class="btn btn-g btn-sm" onclick="A.route()">Refresh requests</button>'+((rows||[]).map(r=>{
  const c=list.find(x=>x.id===r.centre_id);
- return '<article class="card" style="padding:12px;margin:12px 0"><h3>'+esc(r.name)+' — '+esc(r.category)+'</h3><p>'+esc(r.email)+' · '+esc(r.owner_name)+' · '+esc(r.phone)+'</p><p>'+esc(r.address)+'</p><p>Licence / registration: '+esc(r.registration_reference||'Not supplied')+' · Status: '+esc(r.status)+'</p><p>Services: '+esc(r.services||'Not supplied')+'</p>'+(r.centre_id?'<p>Assigned UUID: '+esc(r.centre_id)+'</p>':'')+(r.status==='pending'?'<button class="btn btn-p btn-sm" onclick="A.reviewCentreRequest(\''+esc(r.id)+'\',true)">Approve & generate centre ID</button> ':'')+(['pending','invited'].includes(r.status)?'<button class="btn btn-g btn-sm" onclick="A.reviewCentreRequest(\''+esc(r.id)+'\',false)">Reject / revoke invitation</button>':'')+(r.status==='approved'&&c?'<p>Public listing: '+esc(c.subscription_status)+' · '+esc(c.subscription_end)+'</p><label>Listing expiry <input type="date" class="inp" id="dm-centre-until-'+esc(r.id)+'"></label><button class="btn btn-p btn-sm" onclick="A.setRegisteredCentreListing(\''+esc(c.id)+'\',\''+esc(r.id)+'\',true)">Activate listing</button> <button class="btn btn-g btn-sm" onclick="A.setRegisteredCentreListing(\''+esc(c.id)+'\',\''+esc(r.id)+'\',false)">Suspend listing</button>':'')+'</article>';
+ return '<article class="card" id="dm-review-card-'+esc(r.id)+'" style="padding:12px;margin:12px 0"><h3>'+esc(r.name)+' — '+esc(r.category)+'</h3><p>'+esc(r.email)+' · '+esc(r.owner_name)+' · '+esc(r.phone)+'</p><p>'+esc(r.address)+'</p><p>Licence / registration: '+esc(r.registration_reference||'Not supplied')+' · Status: '+esc(r.status)+'</p><p>Services: '+esc(r.services||'Not supplied')+'</p>'+(r.centre_id?'<p>Assigned UUID: '+esc(r.centre_id)+'</p>':'')+(r.status==='pending'?'<button class="btn btn-p btn-sm" data-review-action onclick="A.reviewCentreRequest(\''+esc(r.id)+'\',true)">Approve & generate centre ID</button> ':'')+(['pending','invited'].includes(r.status)?'<button class="btn btn-g btn-sm" data-review-action onclick="A.reviewCentreRequest(\''+esc(r.id)+'\',false)">Reject / revoke invitation</button>':'')+(r.status==='approved'&&c?'<p>Public listing: '+esc(c.subscription_status)+' · '+esc(c.subscription_end)+'</p><label>Listing expiry <input type="date" class="inp" id="dm-centre-until-'+esc(r.id)+'"></label><button class="btn btn-p btn-sm" onclick="A.setRegisteredCentreListing(\''+esc(c.id)+'\',\''+esc(r.id)+'\',true)">Activate listing</button> <button class="btn btn-g btn-sm" onclick="A.setRegisteredCentreListing(\''+esc(c.id)+'\',\''+esc(r.id)+'\',false)">Suspend listing</button>':'')+'<p id="dm-review-status-'+esc(r.id)+'" role="status" style="margin-top:8px"></p></article>';
  }).join('')||'<p>No registration requests yet.</p>')+'</div>';
  const invite='<div class="sa-card" style="margin-bottom:16px"><h2>Manually register / invite centre by Gmail</h2><p>Invite a verified centre owner. They claim access only after signing in with the same verified Google email. A new centre ID is generated automatically.</p><form onsubmit="event.preventDefault();A.createCentreInvitation(this)">'+field('Google email *','email','email','required maxlength="254"')+'<label>Assign existing centre or create new<select class="inp" name="existing" onchange="A.toggleCentreInviteFields(this.form)"><option value="">Create new centre (automatic UUID)</option>'+options+'</select></label><fieldset id="dm-centre-invite-new" style="border:0;padding:0">'+details()+'</fieldset><p id="dm-centre-invite-message" role="status"></p><button class="btn btn-p" type="submit">Create approved invitation</button></form>'+(ce?'<p>Existing centre list could not load.</p>':'')+'</div>';
  return queue+invite+old;
@@ -63,9 +63,49 @@ P.createCentreInvitation=async function(form){
  catch(e){show(msg,e.message||'Invitation failed.');}finally{btn.disabled=false;}
 };
 P.reviewCentreRequest=async function(id,approve){
+ if(this._centreReviewBusy)return;
+ if(location.hash!=='#/super-admin/access'){this.toast('Open Access Control again before reviewing a request.','error');return;}
  if(!window.confirm(approve?'Confirm centre identity, registration and details before approving?':'Reject this application or revoke this invitation?'))return;
- const {error}=await window.supabase.rpc('dormeds_review_centre_request',{p_request:id,p_approve:approve});
- if(error){this.toast(esc(error.message),'error');return;}await this.viewSuperAdminPanel(byId('app'),'access');
+ this._centreReviewBusy=true;
+ const root=byId('dm-review-status-'+id),card=byId('dm-review-card-'+id);
+ const buttons=Array.from(card?.querySelectorAll('[data-review-action]')||[]);
+ const message=(m,type='info')=>{show(root,m);this.toast(esc(m),type);};
+ buttons.forEach(b=>b.disabled=true);
+ show(root,'Saving your decision…');
+ const sb=window.supabase;
+ let unlock=false;
+ try{
+   let result;
+   try{result=await sb.rpc('dormeds_review_centre_request',{p_request:id,p_approve:approve});}
+   catch(e){result={error:e};}
+   if(!result.error&&(!approve||result.data)){
+     message(approve?'Approved. Centre ID generated successfully.':'Request rejected.','success');
+     if(location.hash==='#/super-admin/access')await this.route();
+     return;
+   }
+   const errorText=String(result.error?.message||'Approval response missing');
+   const transport=/failed to fetch|network|load failed|timeout|abort/i.test(errorText);
+   // A network failure may occur after the transaction committed. Check the row before retrying a write.
+   let check;
+   try{check=await sb.from('centre_registration_requests').select('status,centre_id').eq('id',id).maybeSingle();}
+   catch(e){check={error:e};}
+   const row=check?.data;
+   if(!check?.error&&row&&(approve?row.status==='approved'&&row.centre_id:row.status==='rejected')){
+     message('The request was already '+row.status+'. Database status verified.','success');
+     if(location.hash==='#/super-admin/access')await this.route();
+     return;
+   }
+   if(!check?.error&&row&&['pending','invited'].includes(row.status)){
+     unlock=true;
+     message(transport?'Connection interrupted. Database confirms the request is still '+row.status+'. Reconnect, then try again.':errorText,'error');
+     return;
+   }
+   if(!check?.error&&row){
+     message('Current database status: '+row.status+'. Refresh requests before taking another action.','info');return;
+   }
+   message('Could not verify approval status. Refresh requests after reconnecting before retrying. '+errorText,'error');
+ }catch(e){message('Could not refresh the approval result. Reopen Access Control to verify.','error');}
+ finally{this._centreReviewBusy=false;if(unlock)buttons.forEach(b=>b.disabled=false);}
 };
 P.setRegisteredCentreListing=async function(centre,id,active){
  const until=byId('dm-centre-until-'+id)?.value||null;

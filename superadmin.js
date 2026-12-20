@@ -11,6 +11,7 @@ Object.assign(DormedsApp.prototype, {
   // =====================================================
   async routeSuperAdmin(app, view) {
   const sb = window.supabase;
+  const requestedHash=location.hash;
 
   if (!sb) {
     this.viewSuperAdminLogin(app);
@@ -19,7 +20,9 @@ Object.assign(DormedsApp.prototype, {
 
   const { data: { session }, error } = await sb.auth.getSession();
 
-  if (error || !session) {
+  if(location.hash!==requestedHash)return;
+  if(error){this.viewStaffStatus('Unable to verify Super Admin session','Reconnect and retry. Your session has not been deliberately signed out.',true);return;}
+  if (!session) {
     this.viewSuperAdminLogin(app);
     return;
   }
@@ -31,13 +34,15 @@ Object.assign(DormedsApp.prototype, {
     .eq('role', 'owner')
     .maybeSingle();
 
-  if (roleError || !admin) {
+  if(location.hash!==requestedHash)return;
+  if(roleError){this.viewStaffStatus('Could not verify Super Admin access','Check the connection to Supabase and retry. Admin data remains locked.',true);return;}
+  if (!admin) {
     await sb.auth.signOut();
     this.viewSuperAdminLogin(app);
     return;
   }
 
-  this.viewSuperAdminPanel(app, view || 'dashboard');
+  await this.viewSuperAdminPanel(app, view || 'dashboard');
 },
   viewSuperAdminLogin(app) {
     app.innerHTML = `
@@ -130,6 +135,8 @@ async saLogout() {
   // SUPER ADMIN PANEL SHELL
   // =====================================================
 async viewSuperAdminPanel(app, view) {
+   const requestedHash=location.hash;
+   const renderId=this._saRenderId=(this._saRenderId||0)+1;
    const session = window.supabase?.auth?.getUser
       ? (await window.supabase.auth.getUser()).data?.user
       : null;
@@ -156,6 +163,7 @@ async viewSuperAdminPanel(app, view) {
       'care-bookings': () => this.saCareBookings(),
     };
     const content = await (viewFns[view] || viewFns.dashboard)();
+    if(location.hash!==requestedHash||renderId!==this._saRenderId)return;
     const pageTitle = navItems.find(i => i.id === view)?.l || 'Dashboard';
 
     app.innerHTML = `
