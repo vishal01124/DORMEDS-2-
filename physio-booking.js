@@ -240,7 +240,7 @@
         this.viewStaffStatus('Centre not assigned','Ask Super Admin to link your account to an existing physiotherapy centre or laboratory.',true);return;
       }
       const currentHash=location.hash;
-      const {data:centre,error:centreError}=await window.supabase.from('service_centres').select('id,name,category,auth_user_id,subscription_status,subscription_end').eq('id',profile.centre_id).maybeSingle();
+      const {data:centre,error:centreError}=await window.supabase.from('service_centres').select('id,name,address,phone,category,auth_user_id,subscription_status,subscription_end').eq('id',profile.centre_id).maybeSingle();
       if(location.hash!==currentHash||this.user?.id!==profile.user_id)return;
       if(centreError||!centre||centre.auth_user_id!==profile.user_id){
         this.viewStaffStatus('Centre assignment unavailable','Your assigned centre could not be verified. Ask Super Admin to check the centre link, then retry.',true);return;
@@ -252,18 +252,20 @@
       }
       const isPhysio=centre.category==='physio';
       if(!isPhysio&&centre.category!=='lab'){this.viewStaffStatus('Unknown centre category','Ask Super Admin to verify the assigned category.',true);return;}
-      const {data:bookings,error}=isPhysio?await window.supabase.from('physio_bookings')
+      const editing=currentHash==='#/service-centre/profile';
+      const {data:bookings,error}=isPhysio&&!editing?await window.supabase.from('physio_bookings')
         .select('id,booking_code,centre_name,centre_phone,centre_address,therapy,visit_type,patient_name,patient_phone,patient_age,medical_condition,patient_notes,home_address,landmark,appointment_date,slot_start,slot_end,charge,payment_method,payment_status,status,created_at')
         .eq('centre_id',profile.centre_id).order('created_at',{ascending:false}):{data:[],error:null};
-      const {data:slots,error:slotsError}=!isPhysio?await window.supabase.from('service_centre_slots')
-        .select('id,slot_date,slot_start,slot_end,capacity,active')
-        .eq('centre_id',profile.centre_id).order('slot_date',{ascending:true}):{data:[],error:null};
-      const {data:services,error:servicesError}=await window.supabase.from('service_centre_services')
-        .select('id,service_name,charge,active').eq('centre_id',profile.centre_id);
+      const {data:services,error:servicesError}=editing?await window.supabase.from('service_centre_services')
+        .select('id,service_name,charge,active').eq('centre_id',profile.centre_id):{data:[]};
       if(location.hash!==currentHash||this.user?.id!==profile.user_id)return;
       app.innerHTML=`<div class="dash"><aside class="side"><div class="side-head"><span class="side-brand">DORMEDS Centre</span></div><div class="side-foot"><div class="side-link" onclick="A.logout()">Logout</div></div></aside>
         <main class="main"><header class="main-head"><h1>${esc(centre.name)} — ${centre.category==='lab'?'Laboratory':'Physiotherapy'}</h1><div style="display:flex;gap:8px"><button class="btn btn-g btn-sm" onclick="A.route()">Refresh</button><button class="btn btn-g btn-sm" onclick="location.hash=\'#/centre-password-reset\'">Change password</button><button class="btn btn-g btn-sm" onclick="A.logout()">Sign out</button></div></header><div class="main-body page">
-        ${isPhysio?`<h2>Physiotherapy booking requests</h2>${error?'<p class="badge badge-e">Unable to load requests</p>':(bookings||[]).map(b=>`
+        <nav style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px" aria-label="Centre pages">
+          <a class="btn ${editing?'btn-g':'btn-p'}" href="#/service-centre/bookings">Bookings</a>
+          <a class="btn ${editing?'btn-p':'btn-g'}" href="#/service-centre/profile">Profile &amp; Services</a>
+        </nav>
+        ${isPhysio&&!editing?`<h2>Physiotherapy booking requests</h2>${error?'<p class="badge badge-e">Unable to load requests</p>':(bookings||[]).map(b=>`
           <div class="card" style="padding:var(--s-4);margin:var(--s-3) 0">
             <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${b.status==='accepted'?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(b.status)}</span></div>
             <p><strong>${esc(b.patient_name)}</strong> · ${esc(b.patient_phone)} ${b.patient_age?'· '+b.patient_age+' yrs':''}</p>
@@ -273,24 +275,16 @@
             <p>Payment: ${esc(b.payment_method)} · ${esc(b.payment_status)} · ${b.charge==null?'Charge not set':'₹'+b.charge}</p>
             ${b.status==='pending_confirmation'?'<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-p btn-sm" onclick="A.updatePhysioRequest(\''+b.id+'\',\'accepted\')">Accept</button><button class="btn btn-g btn-sm" onclick="A.updatePhysioRequest(\''+b.id+'\',\'rejected\')">Reject</button></div>':''}${['pending_confirmation','accepted'].includes(b.status)?`<details style="margin-top:12px"><summary>Change appointment time</summary><label>New date <input class="inp" id="reschedule-date-${esc(b.id)}" type="date" min="${dateMin()}" value="${esc(b.appointment_date||'')}"></label><label>New time (IST) <input class="inp" id="reschedule-time-${esc(b.id)}" type="time" step="1800" value="${esc(String(b.slot_start||'').slice(0,5))}"></label><button class="btn btn-p btn-sm" onclick="A.reschedulePhysioRequest('${esc(b.id)}')">Change time & confirm</button></details>`:''}${b.status==='accepted'?'<button class="btn btn-s btn-sm" onclick="A.completeCareBooking(\'physio\',\''+b.id+'\')">Mark completed</button>':''}${b.payment_status==='pending' && ['accepted','completed'].includes(b.status)?'<button class="btn btn-s btn-sm" style="margin-top:8px" onclick="A.markPhysioPaymentPaid(\''+b.id+'\')">Mark payment received</button>':''}
           </div>`).join('')||'<p>No physiotherapy requests yet.</p>'}<p style="margin-top:12px">Patients choose their preferred time automatically. Accept, reject or reschedule each request; no slots to publish.</p>`:''}
-        ${!isPhysio?`<hr style="margin:var(--s-5) 0"/>
-        <h2>Publish available time slots</h2><div class="card" style="padding:var(--s-4);margin-top:var(--s-3)">
-          <label>Date</label><input class="inp" id="centre-slot-date" type="date" min="${dateMin()}"/>
-          <label style="display:block;margin-top:8px">Start time</label><input class="inp" id="centre-slot-start" type="time"/>
-          <label style="display:block;margin-top:8px">End time</label><input class="inp" id="centre-slot-end" type="time"/>
-          <label style="display:block;margin-top:8px">Capacity</label><input class="inp" id="centre-slot-capacity" type="number" min="1" max="50" value="1"/>
-          <button class="btn btn-p" style="margin-top:12px" onclick="A.addCentreSlot()">Publish slot</button>
-        </div>
-        <h3 style="margin-top:var(--s-4)">Published slots</h3>${slotsError?'<p>Unable to load slots. Refresh to retry.</p>':''}${(slots||[]).map(s=>`<p>${esc(s.slot_date)} · ${esc(String(s.slot_start||'').slice(0,5))}–${esc(String(s.slot_end||'').slice(0,5))} · Capacity ${s.capacity} · ${s.active?'Active':'Inactive'}</p>`).join('')}`:''}
-        <hr style="margin:var(--s-5) 0"/><h2>Services & charges</h2>
+        ${editing?`<div id="dm-profile-host"></div><h2>Services & charges</h2>
         <div class="card" style="padding:var(--s-4);margin-top:var(--s-3)">
           <label>${isPhysio?'Therapy name':'Laboratory test name'}</label><input class="inp" id="centre-service-name" placeholder="${isPhysio?'e.g. Sports injury rehabilitation':'e.g. Complete blood count'}"/>
           <label style="display:block;margin-top:8px">Charge (₹, optional)</label><input class="inp" id="centre-service-charge" type="number" min="0" step="0.01" placeholder="Leave blank if not configured"/>
           <button class="btn btn-p" style="margin-top:12px" onclick="A.addCentreService()">Save service</button>
         </div>
         ${servicesError?'<p>Unable to load services. Refresh to retry.</p>':''}${(services||[]).map(s=>`<p>${esc(s.service_name)} · ${s.charge==null?'Charge not set':'₹'+s.charge} · ${s.active?'Active':'Inactive'}</p>`).join('')}
-        </div></main></div>`;
-      if(isPhysio&&!this._centreBookingChannel) this._centreBookingChannel=window.supabase.channel('centre-physio-'+profile.centre_id).on('postgres_changes',{event:'INSERT',schema:'public',table:'physio_bookings',filter:'centre_id=eq.'+profile.centre_id},()=>{if(location.hash.startsWith('#/service-centre'))this.viewServiceCentreBookings(document.getElementById('app'));}).subscribe();
+        `:''}</div></main></div>`;
+      if(isPhysio&&!this._centreBookingChannel) this._centreBookingChannel=window.supabase.channel('centre-physio-'+profile.centre_id).on('postgres_changes',{event:'INSERT',schema:'public',table:'physio_bookings',filter:'centre_id=eq.'+profile.centre_id},()=>{if(location.hash==='#/service-centre/bookings')this.viewServiceCentreBookings(document.getElementById('app'));}).subscribe();
+      return {profile,centre,editing,bookings,error};
     },
 
     async updatePhysioRequest(id,status) {
@@ -319,21 +313,6 @@
       const {error}=await window.supabase.rpc('set_physio_payment_paid',{p_booking_id:id});
       if(error){this.toast(error.message,'error');return;}
       this.toast('Payment marked paid after centre verification.','success');
-      this.viewServiceCentreBookings(document.getElementById('app'));
-    },
-
-    async addCentreSlot() {
-      const profile=await this._refreshAuthenticatedProfile();
-      const {data:centre}=await window.supabase.from('service_centres').select('category').eq('id',profile?.centre_id).maybeSingle();
-      if(centre?.category!=='lab')return this.toast('Physiotherapy uses patient-selected appointment requests.','error');
-      const date=document.getElementById('centre-slot-date')?.value;
-      const start=document.getElementById('centre-slot-start')?.value;
-      const end=document.getElementById('centre-slot-end')?.value;
-      const capacity=Number(document.getElementById('centre-slot-capacity')?.value||1);
-      if(!date||!start||!end||start>=end||date<dateMin()||!Number.isInteger(capacity)||capacity<1){this.toast('Enter a valid date, time range and capacity.','error');return;}
-      const {error}=await window.supabase.from('service_centre_slots').insert({centre_id:profile.centre_id,slot_date:date,slot_start:start,slot_end:end,capacity,active:true});
-      if(error){this.toast(error.message,'error');return;}
-      this.toast('Availability slot published.','success');
       this.viewServiceCentreBookings(document.getElementById('app'));
     },
 

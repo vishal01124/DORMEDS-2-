@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const values={},queries=[],calls=[],sections=[];
-const host={isConnected:true,appendChild(el){sections.push(el.innerHTML);},querySelector(){return null;}};
+const host={isConnected:true,appendChild(el){sections.push(el.innerHTML);},querySelector(sel){return sel==='#dm-profile-host'?this:null;}};
 const charge={insertAdjacentHTML(position,html){sections.push(html);}};
 const root={innerHTML:'',scrollIntoView(){}};
-const app={innerHTML:'',querySelector(s){return s==='.main-body.page'?host:s==='#centre-service-charge'?charge:null;}};
+const app={innerHTML:'',querySelector(s){return s==='.main-body.page'?host:s==='#centre-service-charge'&&this.innerHTML.includes('centre-service-charge')?charge:null;}};
 const doc={getElementById:id=>id==='app'?app:id==='care-review'?root:values[id]?{value:values[id]}:null,createElement:()=>({innerHTML:''}),head:{appendChild(){}}};
 class DormedsApp {toast(message){this.message=message;}}
 let category='physio';
@@ -23,8 +23,19 @@ for(const name of ['physio-booking.js','care-marketplace.js','booking-flow.js'])
  assert.match(sections.join(' '),/Publish recovery plan/);assert.doesNotMatch(sections.join(' '),/Home sample collection fee|Lab booking requests/);
  category='lab';queries.length=0;sections.length=0;
  await a.viewServiceCentreBookings(app);
- assert.match(app.innerHTML,/Publish available time slots/);assert.doesNotMatch(app.innerHTML,/PHY-001|Physiotherapy booking requests/);
- assert.ok(!queries.includes('physio_bookings'));assert.match(sections.join(' '),/LAB-001/);assert.match(sections.join(' '),/Home sample collection fee/);
+ assert.doesNotMatch(app.innerHTML,/Publish available time slots|centre-slot-|Published slots|Save profile/);assert.ok(!queries.includes("service_centre_slots"));assert.doesNotMatch(app.innerHTML,/PHY-001|Physiotherapy booking requests/);
+ assert.ok(!queries.includes('physio_bookings'));assert.match(sections.join(' '),/LAB-001/);assert.doesNotMatch(app.innerHTML,/Services & charges/);
+ ctx.location.hash='#/service-centre/profile';sections.length=0;
+ await a.viewServiceCentreBookings(app);assert.match(sections.join(' '),/Home sample collection fee/);
+ assert.match(sections.join(' '),/Save profile/);assert.doesNotMatch(sections.join(' '),/LAB-001/);
+ Object.assign(values,{'care-centre-name':'Centre','care-centre-phone':'9999999999','care-centre-address':'Address'});
+ const original=sb.rpc;sb.rpc=async()=>({error:{message:'failed'}});
+ await a.saveCareCentreProfile();assert.equal(ctx.location.hash,'#/service-centre/profile');
+ sb.rpc=original;await a.saveCareCentreProfile();assert.equal(ctx.location.hash,'#/service-centre/bookings');
+ assert.equal(calls.at(-1).name,'dormeds_update_centre_profile');
+ const labSql=fs.readFileSync('supabase/migrations/202612200011_lab_automatic_times.sql','utf8');
+ assert.match(labSql,/generate_series\(0,47\)/);assert.doesNotMatch(labSql,/service_centre_slots/);
+ assert.match(labSql,/pg_advisory_xact_lock/);assert.match(labSql,/b.slot_start<t.end_at/);
  assert.doesNotMatch(sections.join(' '),/Publish recovery plan|Home visit surcharge/);
  a._bookingChoice={kind:'physio',visit:'clinic',centre:{id:'centre',name:'Centre',servicesList:[]},service:{id:'s',service_name:'Rehab'},charge:100};
  assert.match(a.cCareStage('physio','details'),/care-preferred-time/);

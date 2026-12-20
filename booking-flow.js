@@ -90,12 +90,15 @@ P.readCareNotification=async function(id){const {error:e}=await window.supabase.
 const centreView=P.viewServiceCentreBookings;
 P.viewServiceCentreBookings=async function(app){
  try {
- await centreView.call(this,app);const host=app.querySelector('.main-body.page');if(!host)return;const profile=await this._refreshAuthenticatedProfile();if(profile?.role!=='service_centre'||!profile?.centre_id)return;
- await this.loadCareNotifications(host);
- const {data:c,error:e}=await window.supabase.from('service_centres').select('id,name,address,phone,category').eq('id',profile.centre_id).single();
- if(e||!c||!host.isConnected||this.user?.id!==profile.user_id)return;
- const headline=app.querySelector('.main-head h1');if(headline)headline.textContent=c.category==='lab'?'Laboratory bookings':'Physiotherapy bookings';
- const el=document.createElement('section');el.className='dm-care-card';el.innerHTML='<h3>Centre profile</h3><div class="dm-care-form"><label>Name<input class="inp" id="care-centre-name" value="'+esc(c.name)+'"></label><label>Address<input class="inp" id="care-centre-address" value="'+esc(c.address)+'"></label><label>Contact<input class="inp" id="care-centre-phone" value="'+esc(c.phone)+'"></label></div><button class="btn btn-p" onclick="A.saveCareCentreProfile()">Save profile</button>';host.appendChild(el);
+ const context=await centreView.call(this,app);if(!context)return;
+ const {profile,centre:c,editing}=context;
+ const host=app.querySelector('.main-body.page');if(!host||!host.isConnected||this.user?.id!==profile.user_id)return;
+ if(!editing){
+   const alerts=document.createElement('div');host.appendChild(alerts);
+   await this.loadCareNotifications(alerts);return;
+ }
+ const headline=app.querySelector('.main-head h1');if(headline)headline.textContent=c.name+' — Profile & Services';
+ const el=document.createElement('section');el.className='dm-care-card';el.innerHTML='<h3>Centre profile</h3><div class="dm-care-form"><label>Name<input class="inp" id="care-centre-name" value="'+esc(c.name)+'"></label><label>Address<input class="inp" id="care-centre-address" value="'+esc(c.address)+'"></label><label>Contact<input class="inp" id="care-centre-phone" value="'+esc(c.phone)+'"></label></div><button class="btn btn-p" id="dm-save-profile" onclick="A.saveCareCentreProfile()">Save profile</button><p id="dm-profile-result" role="status"></p>';host.querySelector('#dm-profile-host')?.appendChild(el);
  }catch(e){console.error('Centre dashboard failed',e?.code||e?.name||'unknown');if(location.hash.startsWith('#/service-centre')){const host=app.querySelector('.main-body.page');if(host){const msg=document.createElement('p');msg.textContent='Some centre sections could not load. Refresh to retry.';host.appendChild(msg);}else this.viewStaffStatus('Unable to open Centre Admin','Please retry. If the problem persists, ask Super Admin to verify your approval and centre assignment.',true);}}
 };
 P.saCareBookings=async function(){
@@ -107,5 +110,26 @@ P.saCareBookings=async function(){
  }).join('');
 };
 P.filterCareBookings=function(name,kind){document.querySelectorAll('[data-care-centre]').forEach(row=>{if(row.dataset.careKind===kind)row.hidden=Boolean(name&&row.dataset.careCentre!==name);});};
-P.saveCareCentreProfile=async function(){const {error:e}=await window.supabase.rpc('dormeds_update_centre_profile',{p_name:val('care-centre-name'),p_address:val('care-centre-address'),p_phone:val('care-centre-phone')});if(e)return error(this,e.message);this.toast('Centre profile saved.','success');};
+P.saveCareCentreProfile=async function(){
+ if(this._savingCentreProfile)return;
+ const button=document.getElementById('dm-save-profile'),message=document.getElementById('dm-profile-result');
+ const payload={p_name:val('care-centre-name'),p_address:val('care-centre-address'),p_phone:val('care-centre-phone')};
+ if(!Object.values(payload).every(Boolean))return error(this,'Enter name, address and phone.');
+ this._savingCentreProfile=true;
+ if(button){button.disabled=true;button.textContent='Saving…';}
+ if(message)message.textContent='';
+ try{
+  const {error:e}=await window.supabase.rpc('dormeds_update_centre_profile',payload);
+  if(e)throw e;
+  if(location.hash!=='#/service-centre/profile'||button!==document.getElementById('dm-save-profile'))return;
+  location.hash='#/service-centre/bookings';
+  this.toast('Centre profile saved.','success');
+ }catch(e){
+  if(message)message.textContent=e.message||'Could not confirm save. Please retry.';
+  else error(this,'Unable to confirm profile save.');
+ }finally{
+  this._savingCentreProfile=false;
+  if(button){button.disabled=false;button.textContent='Save profile';}
+ }
+};
 })();
