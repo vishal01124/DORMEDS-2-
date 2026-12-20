@@ -31,7 +31,7 @@ vm.runInNewContext(fs.readFileSync('guest-customer.js','utf8'),ctx);
  location.hash='#/pharmacy/home';await a.route();assert.equal(location.hash,'#/login/pharmacy');
  location.hash='#/customer/home';await a.route();assert.equal(location.redirected,'https://example.org/index.html#/customer/home');
  a.viewLogin(app,'customer');assert.match(app.innerHTML,/Customer sign in/);assert.doesNotMatch(app.innerHTML,/Continue with Google/);
- a.viewLogin(app,'pharmacy');assert.match(app.innerHTML,/Continue with Google/);
+ a.viewLogin(app,'pharmacy');assert.match(app.innerHTML,/Pharmacy sign in/);assert.doesNotMatch(app.innerHTML,/Google/);
  assert.match(fs.readFileSync('staff.html','utf8'),/DORMEDS_STAFF_PORTAL = true/);
  console.log('Shared customer dashboard and separate staff portal smoke tests passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

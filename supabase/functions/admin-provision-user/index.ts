@@ -27,14 +27,12 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const role = String(body.role || "");
-    // Google staff approval is atomic and rechecks ownership in the database.
+    // Email staff approval is atomic and rechecks ownership in the database.
     if (body.email) {
-      const { data, error } = await callerClient.rpc("dormeds_approve_google_staff", {
-        p_email: String(body.email).trim().toLowerCase(),
-        p_role: role,
-        p_admin_role: body.admin_role || null,
-        p_centre_id: body.centre_id || null,
-      });
+      const email = String(body.email).trim().toLowerCase();
+      const { data, error } = role === "service_centre"
+        ? await callerClient.rpc("dormeds_approve_email_centre", {p_email:email, p_centre_id:body.centre_id})
+        : await callerClient.rpc("dormeds_approve_email_staff", {p_email:email, p_role:role, p_admin_role:body.admin_role || null});
       if (error) return Response.json({ error: error.message }, { status: 400, headers: cors });
       return Response.json({ success: true, user_id: data, role }, { headers: cors });
     }

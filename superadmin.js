@@ -328,16 +328,7 @@ async viewSuperAdminPanel(app, view) {
 
   saShowCreateAdmin() { location.hash = '#/super-admin/access'; },
 
-  async saCreateAdmin() {
-    const full_name=document.getElementById('na_name')?.value?.trim();
-    const phone=document.getElementById('na_phone')?.value?.trim();
-    const admin_role=document.getElementById('na_role')?.value || 'support';
-    if(!email||!/^\S+@\S+\.\S+$/.test(email)){this.toast('Enter the registered Google email.','error');return;}
-    const {data,error}=await window.supabase.functions.invoke('admin-provision-user',{body:{role:'admin',full_name,phone,admin_role}});
-    if(error || data?.error){let message=data?.error||error?.message||'Approval failed';try{const response=await error?.context?.json?.();if(response?.error)message=response.error;}catch{}this.toast(String(message).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),'error');return;}
-    this.toast('Admin account provisioned. The user can sign in with mobile OTP.','success');
-    await this.viewSuperAdminPanel(document.getElementById('app'),'admins');
-  },
+  saCreateAdmin() { location.hash='#/super-admin/access'; },
 
   async saSetProfileStatus(userId,status) {
     const {error}=await window.supabase.from('user_profiles').update({status}).eq('user_id',userId);
@@ -353,7 +344,7 @@ async viewSuperAdminPanel(app, view) {
       .in('role',['admin','pharmacy','delivery','service_centre']).order('created_at',{ascending:false});
     const {data:availableCentres}=await window.supabase.from('service_centres').select('id,name,category').is('auth_user_id',null).order('name');
     return `<div><h2 style="font-size:var(--text-xl);color:#E2D9F3">🔐 Staff Access Control</h2>
-      <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Centre owners register with verified email and password. Other staff sign in with Google first. Verify identity before granting access. No SMS is required.</p>
+      <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Centre owners register with verified email and password. Other staff must first verify a dedicated email through customer registration. After approval, use email and password in the assigned staff portal. Verify identity before granting access. No SMS is required.</p>
       <div class="sa-card" style="margin-bottom:var(--s-5)"><h3>Approve an existing staff account</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px">
           <div><label>Registered email *</label><input class="sa-inp-dark" type="email" id="provision-email" placeholder="name@gmail.com"/></div>
@@ -389,11 +380,9 @@ async viewSuperAdminPanel(app, view) {
         if(request?.status==='invited'){say('An invitation already exists. The centre owner must sign in with that email and select Claim my invitation.');return;}
         if(request?.status==='approved'){say('This centre account has already been approved. Check its assigned centre and access status.');return;}
       }
-      // Existing migration 005 already authorizes this RPC only for verified owners.
-      // Direct invocation exposes validation errors without relying on a deployed Edge Function.
       const {data,error}=role==='service_centre'
        ?await sb.rpc('dormeds_approve_email_centre',{p_email:email,p_centre_id:centre_id})
-       :await sb.rpc('dormeds_approve_google_staff',{p_email:email,p_role:role,p_admin_role:role==='admin'?admin_role:null,p_centre_id:null});
+       :await sb.rpc('dormeds_approve_email_staff',{p_email:email,p_role:role,p_admin_role:role==='admin'?admin_role:null});
       if(error){say(error.message);return;}
       if(!data){say('Approval did not return a user ID. Check the account and try again.');return;}
       this.toast('Account approved. Staff can sign in to the assigned portal.','success');

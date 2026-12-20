@@ -1,5 +1,5 @@
 /* DORMEDS secure Supabase authentication layer.
- * Customer browsing is public; customer accounts use email/password. Centre Admin uses email/password; other staff sign in with Google. Staff roles are approved by the owner only.
+ * Customer browsing is public; customer accounts use email/password. Staff use email/password. Staff roles are approved by the owner only.
  * Super Admin email/password + app_admins owner verification stays in superadmin.js.
  */
 (() => {
@@ -108,8 +108,8 @@
       try {
       this._guestBrowsing=false;
       const staffSite=window.DORMEDS_STAFF_PORTAL===true;
-      const staffHash=/^#\/(?:super-admin|owner-login|portals|centre-register|centre-password-reset|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
-      if(staffSite){const oauthError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(oauthError){
+      const staffHash=/^#\/(?:super-admin|owner-login|portals|centre-register|centre-password-reset|staff-password-reset|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
+      if(staffSite){const linkError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(linkError){
         let centreIntent=hash==='#/centre-register'||hash==='#/login/service-centre';
         try{centreIntent=centreIntent||window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';}catch{}
         if(centreIntent){if(typeof history!=='undefined')history.replaceState(null,'',location.pathname+'#/login/service-centre');this._centreAuthMode='login';this.viewCentreEmailLogin(app);const msg=document.getElementById('centre-auth-message');if(msg)msg.textContent='Email link could not restore a session. If email is verified, sign in with your password. Otherwise resend verification.';return;}
@@ -130,29 +130,17 @@
         const existing = await this._refreshAuthenticatedProfile();
         if (location.hash && location.hash !== hash) return;
         if(staffSite){
-          let requested;
-          try{requested=window.sessionStorage?.getItem('dm_google_portal');}catch{}
           // Owner authorization lives independently of the ordinary staff profile.
           if(this._verifiedStaffId && (!existing || existing.role==='customer')){
             const owner=await window.supabase.from('app_admins').select('role')
               .eq('user_id',this._verifiedStaffId).eq('role','owner').maybeSingle();
             if((location.hash||'#/')!==hash)return;
             if(owner.data?.role==='owner'&&!owner.error){
-              try{window.sessionStorage?.removeItem('dm_google_portal');}catch{}
               location.hash='#/super-admin/dashboard';return;
             }
-            if(owner.error&&!existing&&!requested){
+            if(owner.error&&!existing){
               this.viewStaffStatus('Unable to verify staff access','Retry or open Super Admin to verify owner access.',true);return;
             }
-          }
-          if(requested && !this._staffAccessIssue && !this._centreOnboardingHint){
-            if(!existing){
-              this.viewStaffStatus('Google sign-in incomplete','No active session was restored. Return to sign-in and select your approved staff account.',true);return;
-            }
-            if(existing.role==='customer'){
-              this.viewStaffStatus('Staff approval required','This Google account has no active staff role. Ask Super Admin to approve the account or sign in with another one.',true);return;
-            }
-            try{window.sessionStorage?.removeItem('dm_google_portal');}catch{}
           }
         }
         if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
@@ -160,6 +148,15 @@
         if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
         if (!existing) { location.hash='#/customer/home'; return; }
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
+        return;
+      }
+      if(role==='staff-password-reset'&&staffSite){
+        const profile=await this._refreshAuthenticatedProfile();
+        if(location.hash!==hash)return;
+        if(!profile||!['pharmacy','delivery','admin'].includes(profile.role)){
+          this.viewStaffStatus('Staff password link unavailable',this._staffAccessIssue||'Open a fresh password link in the same browser with an approved staff account.',true);return;
+        }
+        this.viewStaffPasswordReset(app,profile.role);
         return;
       }
       if(role==='centre-password-reset'&&staffSite){
@@ -182,6 +179,9 @@
         if(staffSite&&this._staffAccessIssue&&location.hash===hash){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if(profile&&location.hash===hash){
           if(staffSite&&view==='service-centre'&&['customer','service_centre'].includes(profile.role)){location.hash=profile.role==='customer'?'#/centre-register':'#/service-centre/bookings';return;}
+          if(staffSite&&['pharmacy','delivery','admin'].includes(view)&&profile.role!==view){
+            this.viewStaffStatus('Staff approval required','Sign out and use the account approved for this portal.',true);return;
+          }
           if(staffSite&&profile.role==='customer')this.viewStaffLanding(app,profile);else location.hash='#/';
           return;
         }
@@ -259,29 +259,73 @@
       if (!['customer','pharmacy','delivery','admin','service-centre'].includes(role)) role = 'customer';
       const customer = role === 'customer';
       if(customer){this.viewCustomerEmailLogin(app);return;}
-      if(role==='service-centre'){this._selectedGoogleRole=null;this.viewCentreEmailLogin(app);return;}
-      const title = {customer:'Customer',pharmacy:'Pharmacy',delivery:'Delivery Partner',admin:'Admin','service-centre':'Centre Admin'}[role];
-      this._selectedGoogleRole=role;
-      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+'Sign in with your Google account. Staff access requires Super Admin approval.'+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/portals\'">← Back</button></div></div>';
+      if(role==='service-centre'){this.viewCentreEmailLogin(app);return;}
+      const title={pharmacy:'Pharmacy',delivery:'Delivery Partner',admin:'Staff Admin'}[role];
+      app.innerHTML=`<div class="login"><div class="login-card anim-up">
+        <div class="login-icon">🔐</div><h2>${title} sign in</h2>
+        <p class="login-sub">Use the email approved by Super Admin. First time here? Set your password below.</p>
+        <form onsubmit="event.preventDefault();A.submitStaffEmail(this,'${role}')">
+          <label>Email address<input class="inp" id="staff-email" type="email" autocomplete="username" required maxlength="254"></label>
+          <label>Password<input class="inp" name="password" type="password" autocomplete="current-password" required></label>
+          <p id="staff-message" role="status" style="margin:12px 0"></p>
+          <button class="btn btn-p btn-block" type="submit">Sign in</button>
+          <button class="btn btn-g btn-block" type="button" onclick="A.submitStaffEmail(this.form,'${role}',true)">Forgot password / Set password</button>
+        </form><button class="btn btn-g btn-block" onclick="location.hash='#/portals'">← Back</button></div></div>`;
     },
 
-    async signInGoogle() {
-      if (this._authBusy||this._selectedGoogleRole==='service-centre'||location.hash==='#/login/service-centre'||location.hash==='#/centre-register') return;
-      this._authBusy = true;
-      const btn=document.getElementById('google-login-btn'), errorEl=document.getElementById('auth-error');
-      if(btn){btn.disabled=true;btn.textContent='Connecting to Google…';}
-      try {
-        const redirectTo=location.origin+location.pathname;
-        // Browser state is only a navigation hint; Supabase continues to verify role and identity.
-        try{window.sessionStorage?.setItem('dm_google_portal',this._selectedGoogleRole);window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
-        const {error}=await window.supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo,queryParams:{prompt:'select_account'}}});
-        if(error)throw error;
-      } catch(error) {
-        if(errorEl){errorEl.textContent=error.message||'Unable to connect to Google.';errorEl.style.display='block';}
-      } finally {
-        this._authBusy=false;
-        if(btn){btn.disabled=false;btn.textContent='Continue with Google';}
-      }
+    async submitStaffEmail(form,role,reset=false){
+      if(this._authBusy||!['pharmacy','delivery','admin'].includes(role))return;
+      const input=document.getElementById('staff-email'),msg=document.getElementById('staff-message');
+      if(!input.reportValidity())return;
+      const email=input.value.trim(),auth=window.supabase.auth,hash=location.hash;
+      this._authBusy=true;
+      const buttons=form.querySelectorAll('button');
+      buttons.forEach(b=>b.disabled=true);
+      try{
+        if(reset){
+          const {error}=await auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname+'#/staff-password-reset'});
+          msg.textContent=error?'Unable to send the link. Please try again later.':'If this email is registered, open the password link in this browser.';
+          return;
+        }
+        const {data,error}=await auth.signInWithPassword({email,password:form.elements.password.value});
+        if(error||!data?.session){msg.textContent='Sign-in failed. Check your email and password or choose Forgot password.';return;}
+        const profile=await this._refreshAuthenticatedProfile();
+        if(location.hash!==hash)return;
+        if(!profile||profile.role!==role||profile.user_id!==data.user?.id){
+          this.viewStaffStatus('Staff approval required',this._staffAccessIssue||'Use the email approved for this portal or contact Super Admin.',true);return;
+        }
+        location.hash=role==='admin'?'#/admin':'#/'+role+'/home';
+      }catch{msg.textContent='Could not connect. Please retry.';}
+      finally{this._authBusy=false;buttons.forEach(b=>b.disabled=false);}
+    },
+
+    viewStaffPasswordReset(app,role){
+      app.innerHTML=`<div class="login"><div class="login-card"><h2>Set staff password</h2>
+        <form onsubmit="event.preventDefault();A.saveStaffPassword(this,'${role}')">
+          <label>New password<input class="inp" name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+          <label>Confirm password<input class="inp" name="confirm_password" type="password" minlength="8" required autocomplete="new-password"></label>
+          <p id="staff-message" role="status"></p><button class="btn btn-p btn-block">Save password</button>
+        </form><button class="btn btn-g btn-block" onclick="A.logout()">Cancel and sign out</button></div></div>`;
+    },
+
+    async saveStaffPassword(form,role){
+      if(this._authBusy)return;
+      const password=form.elements.password.value,msg=document.getElementById('staff-message');
+      if(password.length<8||password!==form.elements.confirm_password.value){msg.textContent='Enter matching passwords with at least 8 characters.';return;}
+      const id=this.user?.id;
+      this._authBusy=true;
+      try{
+        const profile=await this._refreshAuthenticatedProfile();
+        if(!id||profile?.user_id!==id||profile.role!==role||location.hash!=='#/staff-password-reset'){
+          msg.textContent='Request a new password link and open it in this browser.';return;
+        }
+        const {error}=await window.supabase.auth.updateUser({password});
+        if(error){msg.textContent=error.message;return;}
+        await window.supabase.auth.signOut({scope:'local'});
+        location.hash='#/login/'+role;
+        this.toast('Password saved. Sign in with your new password.','success');
+      }catch{msg.textContent='Unable to complete password setup. Please try again.';}
+      finally{this._authBusy=false;}
     },
 
     viewSecureContact(app) {
@@ -366,7 +410,6 @@
 
     otpNav() {},
     async logout() {
-      try{window.sessionStorage?.removeItem('dm_google_portal');}catch{}
       const staff=this.role && this.role!=='customer';
       this._customerReturn=null;
       await window.supabase?.auth?.signOut();

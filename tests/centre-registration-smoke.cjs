@@ -23,7 +23,7 @@ vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
   resetPasswordForEmail:async (email,opts)=>{reset={email,opts};return {error:null};},
   updateUser:async v=>{changed=v;return {error:null};},signOut:async()=>({error:null})
  }};
- await a.signInGoogle();assert.equal(oauth,0);
+ assert.equal(a.signInGoogle,undefined);
  const form={values:{email:'centre@example.org',password:'Test-password123',full_name:'Centre owner'},querySelector:()=>btn};
  a.toggleCentreAuthMode();assert.match(app.innerHTML,/Create centre account/);await a.submitCentreEmail(form);
  assert.equal(signup.options.emailRedirectTo,'https://example.org/staff.html#/centre-register');assert.match(msg.textContent,/verification link/);
@@ -34,7 +34,7 @@ vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
  await a.sendCentrePasswordReset();assert.equal(reset.opts.redirectTo,'https://example.org/staff.html#/centre-password-reset');
  context.location.hash='#/centre-password-reset';await a.route();assert.match(app.innerHTML,/Set Centre Admin password/);
  form.values.confirm_password=form.values.password;await a.updateCentrePassword(form);assert.equal(changed.password,form.values.password);assert.equal(context.location.hash,'#/login/service-centre');
- context.location.hash='#/login/pharmacy';a._refreshAuthenticatedProfile=async()=>null;await a.route();assert.match(app.innerHTML,/Continue with Google/);await a.signInGoogle();assert.equal(oauth,1);
+ context.location.hash='#/login/pharmacy';a._refreshAuthenticatedProfile=async()=>null;await a.route();assert.match(app.innerHTML,/Pharmacy sign in/);assert.equal(oauth,0);
  a._refreshAuthenticatedProfile=async()=>({role:'service_centre',user_id:'applicant'});
  context.location.hash='#/';await a.route();assert.equal(context.location.hash,'#/service-centre/bookings');
  const realView=DormedsApp.prototype.viewCentreRegistration;

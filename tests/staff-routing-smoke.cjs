@@ -32,8 +32,8 @@ for(const name of ['secure-auth','superadmin'])vm.runInNewContext(fs.readFileSyn
  await a.route();assert.ok(a.ownerPanel);
  a.ownerPanel=false;await a.saLogin();assert.ok(a.ownerPanel);assert.equal(a._authBusy,false);
  owner=false;location.hash='#/';await a.route();assert.equal(status,'Staff access unavailable');
- profile={status:'active',role:'customer'};storage.set('dm_google_portal','admin');
- await a.route();assert.equal(status,'Staff approval required');assert.equal(location.hash,'#/');
+ profile={status:'active',role:'customer'};location.hash='#/login/admin';
+ await a.route();assert.equal(status,'Staff approval required');location.hash='#/';
  profile.role='admin';profile.admin_role='support';await a.route();await a.route();
  assert.equal(location.hash,'#/admin-support/home');assert.equal(storage.size,0);
  location.hash='#/';profile.role='service_centre';await a.route();assert.equal(location.hash,'#/service-centre/bookings');
