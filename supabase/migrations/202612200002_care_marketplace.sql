@@ -1,7 +1,9 @@
 -- DORMEDS care marketplace: laboratory booking, verified centre ratings and clinician-led recovery plans.
 alter table public.service_centre_services
   add column if not exists home_collection_fee numeric(10,2)
-  check (home_collection_fee is null or home_collection_fee >= 0);
+  check (home_collection_fee is null or home_collection_fee >= 0),
+  add column if not exists home_visit_fee numeric(10,2)
+  check (home_visit_fee is null or home_visit_fee >= 0);
 
 -- Seed lab catalogues from existing centre service text. Centres can then edit exact test prices/fees.
 insert into public.service_centre_services(centre_id,service_name)
@@ -29,6 +31,8 @@ create table if not exists public.lab_bookings (
   customer_id uuid not null references auth.users(id) on delete cascade,
   centre_id uuid not null references public.service_centres(id) on delete restrict,
   test_name text not null,
+  centre_name text,
+  centre_address text,
   patient_name text not null,
   patient_phone text not null,
   collection_method text not null check (collection_method in ('home','clinic')),
@@ -122,7 +126,7 @@ create or replace function public.get_available_care_slots(p_centre_id uuid,p_da
 returns table(slot_id uuid,slot_date date,slot_start time,slot_end time,remaining_capacity integer)
 language sql stable security definer set search_path=public
 as $$
- select s.id,s.slot_date,s.slot_start,s.slot_end,(s.capacity-count(b.id)::integer)
+ select s.id,s.slot_date,s.slot_start,s.slot_end,(s.capacity-count(b.id))::integer
  from public.service_centre_slots s
  join public.service_centres c on c.id=s.centre_id
  left join public.lab_bookings b on b.centre_id=s.centre_id and b.appointment_date=s.slot_date and b.slot_start=s.slot_start and b.slot_end=s.slot_end and b.status in ('pending_confirmation','accepted')
@@ -159,8 +163,8 @@ begin
  if not found then raise exception 'This laboratory time slot is not available'; end if;
  select count(*) into v_count from public.lab_bookings where centre_id=p_centre_id and appointment_date=p_appointment_date and slot_start=p_slot_start and slot_end=p_slot_end and status in ('pending_confirmation','accepted');
  if v_count>=v_slot.capacity then raise exception 'This time slot is full. Choose another slot'; end if;
- insert into public.lab_bookings(customer_id,centre_id,test_name,patient_name,patient_phone,collection_method,home_address,landmark,appointment_date,slot_start,slot_end,test_price,collection_fee,total_charge)
- values(auth.uid(),p_centre_id,trim(p_test_name),trim(p_patient_name),trim(p_patient_phone),p_collection_method,
+ insert into public.lab_bookings(customer_id,centre_id,test_name,centre_name,centre_address,patient_name,patient_phone,collection_method,home_address,landmark,appointment_date,slot_start,slot_end,test_price,collection_fee,total_charge)
+ values(auth.uid(),p_centre_id,trim(p_test_name),v_centre.name,v_centre.address,trim(p_patient_name),trim(p_patient_phone),p_collection_method,
  nullif(trim(coalesce(p_home_address,'')),''),nullif(trim(coalesce(p_landmark,'')),''),p_appointment_date,p_slot_start,p_slot_end,
  v_service.charge,case when p_collection_method='home' then v_service.home_collection_fee else 0 end,
  case when v_service.charge is null or (p_collection_method='home' and v_service.home_collection_fee is null) then null
@@ -212,3 +216,46 @@ do $$ begin
   alter publication supabase_realtime add table public.lab_bookings;
  end if;
 end $$;
+
+
+-- Include the home-visit surcharge in the stored physiotherapy estimate only when configured.
+create or replace function public.create_physio_booking(
+  p_centre_id uuid,p_therapy text,p_visit_type text,p_patient_name text,p_patient_phone text,
+  p_patient_age integer,p_medical_condition text,p_patient_notes text,p_home_address text,p_landmark text,
+  p_appointment_date date,p_slot_start time,p_slot_end time,p_payment_method text
+) returns jsonb language plpgsql security definer set search_path=public
+as $$
+declare
+ v_slot public.service_centre_slots%rowtype; v_centre public.service_centres%rowtype;
+ v_booking public.physio_bookings%rowtype; v_count integer; v_charge numeric(10,2);
+ v_service public.service_centre_services%rowtype;
+begin
+ if auth.uid() is null or public.dormeds_profile_role()<>'customer' then raise exception 'Customer authentication required'; end if;
+ if p_visit_type not in ('home','clinic') then raise exception 'Invalid visit type'; end if;
+ if coalesce(length(trim(p_patient_name)),0)=0 or coalesce(length(trim(p_therapy)),0)=0 or coalesce(length(trim(p_medical_condition)),0)=0 then raise exception 'Patient name, therapy and medical condition are required'; end if;
+ if p_patient_phone is null or length(p_patient_phone)<>13 or left(p_patient_phone,3)<>'+91' or substring(p_patient_phone,4,1) not between '6' and '9' or translate(substring(p_patient_phone,4,10),'0123456789','')<>'' then raise exception 'Enter a valid Indian mobile number'; end if;
+ if (p_visit_type='home' and p_payment_method<>'pay_at_home') or (p_visit_type='clinic' and p_payment_method<>'pay_at_centre') then raise exception 'Payment method does not match visit type'; end if;
+ if p_appointment_date<current_date then raise exception 'Appointment date cannot be in the past'; end if;
+ if p_visit_type='home' and coalesce(length(trim(p_home_address)),0)=0 then raise exception 'Home address is required'; end if;
+ select * into v_centre from public.service_centres where id=p_centre_id and category='physio' and subscription_status='active' and subscription_end>=current_date;
+ if not found then raise exception 'Selected centre is not currently bookable'; end if;
+ select * into v_service from public.service_centre_services where centre_id=p_centre_id and active=true and lower(service_name)=lower(trim(p_therapy));
+ if not found then raise exception 'Selected therapy is not offered by this centre'; end if;
+ if p_visit_type='home' and v_service.home_visit_fee is null then v_charge:=null;
+ else v_charge:=v_service.charge+case when p_visit_type='home' then v_service.home_visit_fee else 0 end;
+ end if;
+ select * into v_slot from public.service_centre_slots where centre_id=p_centre_id and slot_date=p_appointment_date and slot_start=p_slot_start and slot_end=p_slot_end and active=true for update;
+ if not found then raise exception 'This time slot is not available'; end if;
+ if exists(select 1 from public.physio_bookings where customer_id=auth.uid() and centre_id=p_centre_id and appointment_date=p_appointment_date and slot_start=p_slot_start and slot_end=p_slot_end and status in ('pending_confirmation','accepted')) then raise exception 'You already have a request for this appointment slot'; end if;
+ select count(*) into v_count from public.physio_bookings where centre_id=p_centre_id and appointment_date=p_appointment_date and slot_start=p_slot_start and slot_end=p_slot_end and status in ('pending_confirmation','accepted');
+ if v_count>=v_slot.capacity then raise exception 'This time slot has just been booked. Choose another slot'; end if;
+ insert into public.physio_bookings(customer_id,centre_id,centre_name,centre_phone,centre_address,therapy,visit_type,patient_name,patient_phone,patient_age,medical_condition,patient_notes,home_address,landmark,appointment_date,slot_start,slot_end,charge,payment_method,payment_status,status)
+ values(auth.uid(),p_centre_id,v_centre.name,v_centre.phone,v_centre.address,trim(p_therapy),p_visit_type,trim(p_patient_name),trim(p_patient_phone),p_patient_age,trim(p_medical_condition),nullif(trim(coalesce(p_patient_notes,'')),''),nullif(trim(coalesce(p_home_address,'')),''),nullif(trim(coalesce(p_landmark,'')),''),p_appointment_date,p_slot_start,p_slot_end,v_charge,p_payment_method,'pending','pending_confirmation')
+ returning * into v_booking;
+ insert into public.user_notifications(user_id,title,body,booking_id) values(auth.uid(),'Physiotherapy request submitted','Your request '||v_booking.booking_code||' is awaiting centre confirmation.',v_booking.id);
+ if v_centre.auth_user_id is not null then insert into public.user_notifications(user_id,title,body,booking_id) values(v_centre.auth_user_id,'New physiotherapy request','New request '||v_booking.booking_code||' for '||v_booking.therapy||' needs review.',v_booking.id); end if;
+ return jsonb_build_object('id',v_booking.id,'booking_code',v_booking.booking_code,'status',v_booking.status,'charge',v_booking.charge);
+end;
+$$;
+revoke all on function public.create_physio_booking(uuid,text,text,text,text,integer,text,text,text,text,date,time,time,text) from public;
+grant execute on function public.create_physio_booking(uuid,text,text,text,text,integer,text,text,text,text,date,time,time,text) to authenticated;
