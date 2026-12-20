@@ -337,7 +337,6 @@ class DormedsApp {
   cProduct(id) {
     const m = this.db.getOne('medicines', id);
     if (!m) return `<div style="text-align:center;padding:var(--s-16)"><h3>Product not found</h3><button class="btn btn-p" onclick="history.back()">Go Back</button></div>`;
-    const phs = this.db.get('pharmacies').filter(p => p.status === 'approved').slice(0, 3);
     const related = this.db.get('medicines').filter(r => r.cat === m.cat && r.id !== m.id).slice(0, 4);
     const inCart = this.cart.find(c => c.mid === id);
     return `<div class="pd">
@@ -356,12 +355,11 @@ class DormedsApp {
           <div class="info-r"><span class="info-l">Dosage</span><span class="info-v">${m.dose}</span></div>
           <div class="info-r"><span class="info-l">Side Effects</span><span class="info-v">${m.side}</span></div>
           <div class="info-r"><span class="info-l">Category</span><span class="info-v">${m.cat}</span></div>
-          <div class="info-r"><span class="info-l">Stock</span><span class="info-v">${m.stock>0?`<span style="color:var(--success)">In Stock (${m.stock})</span>`:'<span style="color:var(--error)">Out of Stock</span>'}</span></div>
+          <div class="info-r"><span class="info-l">Demo catalogue stock</span><span class="info-v">${m.stock>0?`<span style="color:var(--success)">In Stock (${m.stock})</span>`:'<span style="color:var(--error)">Out of Stock</span>'}</span></div>
           ${m.rx?`<div class="info-r"><span class="info-l">Prescription</span><span class="info-v" style="color:var(--warning);font-weight:600">⚕️ Required</span></div>`:''}
         </div>
       </div></div>
-      <div class="sec-h"><h3>🏪 Nearby Pharmacies</h3></div>
-      ${phs.map((ph,i)=>`<div class="ph-opt ${i===0?'sel':''}" onclick="this.parentElement.querySelectorAll('.ph-opt').forEach(e=>e.classList.remove('sel'));this.classList.add('sel')"><div class="ph-logo">${ph.name[0]}</div><div class="ph-info"><div class="ph-name">${ph.name}</div><div class="ph-dist">📍 ${(1.2+i*.8).toFixed(1)} km · ⭐ ${ph.rating}</div></div><div class="ph-eta">${15+i*10} min</div></div>`).join('')}
+      ${this.partnerFinder(m.name)}
       ${related.length?`<div class="sec-h" style="margin-top:var(--s-6)"><h3>Similar Products</h3></div><div class="med-grid">${related.map(r=>this.medCard(r)).join('')}</div>`:''}
     </div>`;
   }
@@ -476,15 +474,12 @@ class DormedsApp {
   cCheckout() {
     const sub = this.cartTotal(); const del = sub >= 300 ? 0 : 25; const total = sub + del;
     const user = this.db.getOne('users', this.user?.id);
-    const phs = this.db.get('pharmacies').filter(p => p.status === 'approved').slice(0, 3);
     return `<div style="padding:var(--s-4)">
       <div style="margin-bottom:var(--s-6)"><h3 style="margin-bottom:var(--s-3)">📍 Delivery Address</h3>
         ${(user?.addresses||[]).map((a,i)=>`<div class="addr-c ${i===0?'sel':''}" onclick="this.parentElement.querySelectorAll('.addr-c').forEach(e=>e.classList.remove('sel'));this.classList.add('sel')"><div style="font-size:24px">${a.icon}</div><div><div class="addr-type">${a.type}</div><div class="addr-txt">${a.address}</div></div></div>`).join('')}
         <button class="btn btn-g btn-sm" onclick="A.toast('Add address coming soon','info')">+ Add New Address</button>
       </div>
-      <div style="margin-bottom:var(--s-6)"><h3 style="margin-bottom:var(--s-3)">🏪 Choose Pharmacy</h3>
-        ${phs.map((ph,i)=>`<div class="ph-opt ${i===0?'sel':''}" onclick="this.parentElement.querySelectorAll('.ph-opt').forEach(e=>e.classList.remove('sel'));this.classList.add('sel')"><div class="ph-logo">${ph.name[0]}</div><div class="ph-info"><div class="ph-name">${ph.name}</div><div class="ph-dist">📍 ${(1.2+i*.8).toFixed(1)} km · ⭐ ${ph.rating} · ${ph.open}–${ph.close}</div></div><div class="ph-eta">${15+i*10} min</div></div>`).join('')}
-      </div>
+      <div class="card" style="padding:12px;margin-bottom:16px"><strong>Demo checkout only</strong><p>Local test order; not sent to a real pharmacy. Use Nearby Partner Pharmacies to check live stock and contact an approved partner. No payment will be collected.</p></div>
       <div style="margin-bottom:var(--s-4)">
         <div class="emg-toggle" id="emgToggle" onclick="A.toggleEmergency()">
           <span style="font-size:24px">🚨</span>
@@ -498,7 +493,7 @@ class DormedsApp {
         <div class="pay-opt" id="pay-card" onclick="A.selPay('card')"><span class="pay-icon">💳</span><div><div class="pay-name">Card</div><div class="pay-desc">Visa, Mastercard, Rupay</div></div><div class="radio"></div></div>
       </div>
       <div class="cart-sum"><div class="sum-r"><span>Subtotal (${this.cart.length} items)</span><span>₹${sub}</span></div><div class="sum-r"><span>Delivery</span><span>${del===0?'<span style="color:var(--success)">FREE</span>':'₹'+del}</span></div><div class="sum-r total"><span>Total</span><span>₹${total}</span></div></div>
-      <button class="btn btn-p btn-block btn-lg" onclick="A.placeOrder()">💊 Place Order · ₹${total}</button>
+      <button class="btn btn-p btn-block btn-lg" onclick="A.placeOrder()">💊 Create Demo Order · ₹${total}</button>
     </div>`;
   }
 
@@ -513,11 +508,12 @@ class DormedsApp {
   }
 
   placeOrder() {
+    if (!window.confirm('Create a local demo order? No real pharmacy receives it and no payment is collected.')) return;
     const errors = this.db.validateStock(this.cart);
     if (errors.length) { errors.forEach(e => this.toast(`${e.name} stock issue`, 'error')); return; }
     this.db.lockStock(this.cart);
     const ph = this.db.findPharmacy(this.cart);
-    if (!ph) { this.toast('No pharmacy available nearby. Please try later.', 'error'); return; }
+    if (!ph) { this.toast('No demo pharmacy available.', 'error'); return; }
     const oid = this.db.genId('O');
     const sub = this.cartTotal(); const del = sub >= 300 ? 0 : 25;
     const isEmergency = document.getElementById('emgCheck')?.checked || false;
@@ -527,7 +523,7 @@ class DormedsApp {
       status:'pending', items:this.cart.map(c=>({mid:c.mid,name:c.name,qty:c.qty,price:c.price})),
       subtotal:sub, delFee:del, discount:0, total:sub+del,
       payMethod:selPay.includes('Cash')?'COD':selPay.includes('Card')?'Card':'UPI',
-      payStatus: selPay.includes('Cash')?'pending':'paid',
+      payStatus: 'pending',
       address:'42, Sector 15, Noida, UP 201301', hasRx:this.cart.some(c=>c.rx), rxStatus:null,
       emergency:isEmergency, rating:null, review:null,
       createdAt:new Date().toISOString(), updatedAt:new Date().toISOString()
@@ -542,7 +538,7 @@ class DormedsApp {
     // Apply coin discount if active
     const coinDisc = parseInt(localStorage.getItem('dmed_coin_discount') || '0');
     if (coinDisc > 0) { localStorage.removeItem('dmed_coin_discount'); this.toast(`₹${coinDisc} coin discount applied! ✅`); }
-    this.db.addNotification(this.user?.id, { type:'order', icon:'📦', title:'Order Placed!', body:`Order #${oid} placed. Total: ₹${order.total}.`, link:`#/customer/tracking/${oid}` });
+    this.db.addNotification(this.user?.id, { type:'order', icon:'📦', title:'Order Placed!', body:`Order #${oid} created locally. Test total: ₹${order.total}.`, link:`#/customer/tracking/${oid}` });
     this.showSuccess(oid);
   }
 
@@ -550,7 +546,7 @@ class DormedsApp {
     const root = document.getElementById('modal-root');
     root.innerHTML = `<div class="success-ov" onclick="this.remove();location.hash='#/customer/tracking/${oid}'">
       <div class="success-check">✓</div>
-      <h2 style="color:white">Order Placed! 🎉</h2>
+      <h2 style="color:white">Demo Order Created</h2>
       <p style="color:var(--text-secondary)">Order #${oid} confirmed<br>Tap anywhere to track</p>
     </div>`;
   }

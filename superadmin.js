@@ -355,7 +355,7 @@ async viewSuperAdminPanel(app, view) {
     const role=document.getElementById('provision-role')?.value;
     const admin_role=document.getElementById('provision-admin-value')?.value;
     const centre_id=document.getElementById('provision-centre-value')?.value?.trim();
-    if(!full_name || !/^[6-9]\d{9}$/.test(phone||'')){this.toast('Enter full name and valid 10-digit mobile number.','error');return;}
+    if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){this.toast('Enter a valid registered Google email.','error');return;}
     if(role==='service_centre' && !centre_id){this.toast('Enter the existing service centre UUID.','error');return;}
     if(!window.confirm('Approve '+email+' for the selected staff role? Verify the person before granting access.'))return;
     const body={role,email};
