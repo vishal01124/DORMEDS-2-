@@ -259,3 +259,42 @@ end;
 $$;
 revoke all on function public.create_physio_booking(uuid,text,text,text,text,integer,text,text,text,text,date,time,time,text) from public;
 grant execute on function public.create_physio_booking(uuid,text,text,text,text,integer,text,text,text,text,date,time,time,text) to authenticated;
+
+-- Centre staff can mark an accepted visit completed; only then can a patient submit a review.
+create or replace function public.set_physio_booking_status(p_booking_id uuid,p_status text)
+returns void language plpgsql security definer set search_path=public
+as $$
+declare v_booking public.physio_bookings%rowtype;
+begin
+ if public.dormeds_profile_role()<>'service_centre' then raise exception 'Service centre account required'; end if;
+ if p_status not in ('accepted','rejected','completed') then raise exception 'Invalid booking status'; end if;
+ select b.* into v_booking from public.physio_bookings b join public.service_centres c on c.id=b.centre_id
+ where b.id=p_booking_id and c.auth_user_id=auth.uid() for update;
+ if not found then raise exception 'Booking not found for this centre'; end if;
+ if p_status in ('accepted','rejected') and v_booking.status<>'pending_confirmation' then raise exception 'Only pending requests can be accepted or rejected'; end if;
+ if p_status='completed' and v_booking.status<>'accepted' then raise exception 'Only accepted appointments can be completed'; end if;
+ update public.physio_bookings set status=p_status,updated_at=now() where id=p_booking_id;
+ insert into public.user_notifications(user_id,title,body,booking_id)
+ values(v_booking.customer_id,case when p_status='accepted' then 'Physiotherapy booking accepted' when p_status='rejected' then 'Physiotherapy booking rejected' else 'Physiotherapy visit completed' end,
+ case when p_status='accepted' then 'The centre accepted your appointment.' when p_status='rejected' then 'The centre could not accept your requested slot. Choose another slot or centre.' else 'Your physiotherapy visit was marked completed. You can now rate the service.' end,v_booking.id);
+end;
+$$;
+
+create or replace function public.set_lab_booking_status(p_booking_id uuid,p_status text)
+returns void language plpgsql security definer set search_path=public
+as $$
+declare v_booking public.lab_bookings%rowtype;
+begin
+ if public.dormeds_profile_role()<>'service_centre' then raise exception 'Service centre account required'; end if;
+ if p_status not in ('accepted','rejected','completed') then raise exception 'Invalid booking status'; end if;
+ select b.* into v_booking from public.lab_bookings b join public.service_centres c on c.id=b.centre_id
+ where b.id=p_booking_id and c.auth_user_id=auth.uid() for update;
+ if not found then raise exception 'Lab booking not found for this centre'; end if;
+ if p_status in ('accepted','rejected') and v_booking.status<>'pending_confirmation' then raise exception 'Only pending requests can be accepted or rejected'; end if;
+ if p_status='completed' and v_booking.status<>'accepted' then raise exception 'Only accepted lab bookings can be completed'; end if;
+ update public.lab_bookings set status=p_status,updated_at=now() where id=p_booking_id;
+ insert into public.user_notifications(user_id,title,body)
+ values(v_booking.customer_id,case when p_status='accepted' then 'Lab booking accepted' when p_status='rejected' then 'Lab booking rejected' else 'Lab booking completed' end,
+ case when p_status='accepted' then 'The laboratory accepted your appointment.' when p_status='rejected' then 'The laboratory could not accept this slot. Choose another lab or time.' else 'Your lab booking was marked completed. You can now rate the service.' end);
+end;
+$$;
