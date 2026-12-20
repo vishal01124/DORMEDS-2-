@@ -59,3 +59,17 @@ The frontend already uses project ref `qnykfkkppeolnmahwtfz` and its publishable
 - The existing lab_tests catalogue is still the app's existing catalogue. Partner prices are read from service_centre_services; a lab must list a matching test name for it to be bookable.
 - OSRM's public routing endpoint and Google Maps embed/directions are external services. Road ETA may be unavailable if routing service is down or the route cannot be resolved.
 - Apply migrations to the Supabase project before using these new screens. Repository changes alone do not apply database changes to the live project.
+
+## Automated deployment through GitHub Actions
+
+The repository includes .github/workflows/deploy-supabase-migrations.yml. It runs for migration/workflow changes pushed to feature/secure-auth-booking-flow. Manual dispatch is also available once the workflow exists on the repository's default branch.
+
+Before a deployment run:
+
+1. In GitHub, open Settings -> Secrets and variables -> Actions -> New repository secret.
+2. Add SUPABASE_ACCESS_TOKEN using a Supabase Personal Access Token.
+3. Add SUPABASE_DB_PASSWORD using the database password for project qnykfkkppeolnmahwtfz.
+4. In Settings -> Environments, create supabase-production. Configure required reviewers if you want an explicit approval gate before production migrations run.
+5. Review the GitHub Actions run. It performs a migration dry-run first and only then runs supabase db push.
+
+Never paste either secret into chat, source files, or frontend environment variables. If the workflow fails at its secret preflight, configure the two secrets and re-run the workflow. A successful GitHub workflow run confirms that Supabase CLI applied the pending migrations.
