@@ -29,7 +29,7 @@
       try {
         const {data:{session},error}=await sb.auth.getSession();
         if(error)throw error;
-        if(session)await this._refreshAuthenticatedProfile();
+        if(session&&!staffSite)await this._refreshAuthenticatedProfile();
       }catch(e){
         console.error('DORMEDS session initialization failed',e?.code||e?.name||'unknown');
         let centreIntent=staffSite&&location.hash==='#/centre-register';
@@ -41,7 +41,14 @@
       sb.auth.onAuthStateChange((event, sessionNow) => {
         if (event === 'SIGNED_OUT') {
           this.user = null; this.role = null; this.adminRole = null;
-          if (!location.hash.startsWith('#/super-admin')) location.hash = '#/';
+          if(staffSite && location.hash.startsWith('#/super-admin') && !this._authBusy){
+            this.viewSuperAdminLogin(document.getElementById('app'));
+          }else if (!location.hash.startsWith('#/super-admin')) {
+            if(staffSite && !this._authBusy){
+              if(location.hash==='#/portals')this.viewStaffLanding(document.getElementById('app'),null);
+              else location.hash='#/portals';
+            }else if(!staffSite)location.hash='#/';
+          }
         } else if (sessionNow && !this._authBusy && !['TOKEN_REFRESHED','INITIAL_SESSION'].includes(event)) {
           // Repeated SIGNED_IN events on tab focus must not erase a centre registration in progress.
           if(event==='SIGNED_IN'&&location.hash==='#/centre-register'&&this.user?.id===sessionNow.user?.id)return;
@@ -54,10 +61,16 @@
 
     async _refreshAuthenticatedProfile() {
       this._staffAccessIssue=null;
+      this._verifiedStaffId=null;
       this._centreOnboardingHint=false;
       const sb = window.supabase;
       const { data: { user }, error: userError } = await sb.auth.getUser();
-      if (userError || !user) { this.user = null; this.role = null; this.adminRole = null; return null; }
+      if (userError || !user) {
+        if(window.DORMEDS_STAFF_PORTAL && (userError && userError.name!=='AuthSessionMissingError' ||
+            (await sb.auth.getSession?.())?.data?.session))
+          this._staffAccessIssue='Could not verify your sign-in. Check your connection and retry, or sign in again.';
+        this.user = null; this.role = null; this.adminRole = null; return null; }
+      this._verifiedStaffId=user.id;
       const { data: profile, error } = await sb.from('user_profiles')
         .select('user_id,full_name,phone,contact_phone,role,admin_role,centre_id,status')
         .eq('user_id', user.id).maybeSingle();
@@ -107,6 +120,32 @@
       if (!role) {
         const existing = await this._refreshAuthenticatedProfile();
         if (location.hash && location.hash !== hash) return;
+        if(staffSite){
+          let requested;
+          try{requested=window.sessionStorage?.getItem('dm_google_portal');}catch{}
+          // Owner authorization lives independently of the ordinary staff profile.
+          if(this._verifiedStaffId && (!existing || existing.role==='customer')){
+            const owner=await window.supabase.from('app_admins').select('role')
+              .eq('user_id',this._verifiedStaffId).eq('role','owner').maybeSingle();
+            if((location.hash||'#/')!==hash)return;
+            if(owner.data?.role==='owner'&&!owner.error){
+              try{window.sessionStorage?.removeItem('dm_google_portal');}catch{}
+              location.hash='#/super-admin/dashboard';return;
+            }
+            if(owner.error&&!existing&&!requested){
+              this.viewStaffStatus('Unable to verify staff access','Retry or open Super Admin to verify owner access.',true);return;
+            }
+          }
+          if(requested && !this._staffAccessIssue && !this._centreOnboardingHint){
+            if(!existing){
+              this.viewStaffStatus('Google sign-in incomplete','No active session was restored. Return to sign-in and select your approved staff account.',true);return;
+            }
+            if(existing.role==='customer'){
+              this.viewStaffStatus('Staff approval required','This Google account has no active staff role. Ask Super Admin to approve the account or sign in with another one.',true);return;
+            }
+            try{window.sessionStorage?.removeItem('dm_google_portal');}catch{}
+          }
+        }
         if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if(staffSite&&existing){let intent=this._centreOnboardingHint;try{intent=intent||window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}if(intent&&existing.role==='customer'){location.hash='#/centre-register';return;}}
         if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
@@ -180,6 +219,9 @@
       }
       if (role === 'admin') {
         if (profile.role !== 'admin') { location.hash = '#/'; return; }
+        if(['support','counsellor'].includes(profile.admin_role)){
+          location.hash='#/admin-'+profile.admin_role+'/home';return;
+        }
         this.viewAdminRoleSelect(app);
         return;
       }
@@ -223,7 +265,7 @@
       try {
         const redirectTo=location.origin+location.pathname;
         // Browser state is only a navigation hint; Supabase continues to verify role and identity.
-        try{window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
+        try{window.sessionStorage?.setItem('dm_google_portal',this._selectedGoogleRole);window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
         const {error}=await window.supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo,queryParams:{prompt:'select_account'}}});
         if(error)throw error;
       } catch(error) {
@@ -316,6 +358,7 @@
 
     otpNav() {},
     async logout() {
+      try{window.sessionStorage?.removeItem('dm_google_portal');}catch{}
       const staff=this.role && this.role!=='customer';
       this._customerReturn=null;
       await window.supabase?.auth?.signOut();

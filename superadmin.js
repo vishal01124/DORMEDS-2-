@@ -95,6 +95,10 @@ Object.assign(DormedsApp.prototype, {
     return;
   }
 
+  if(this._authBusy)return;
+  this._authBusy=true;
+  const loginHash=location.hash;
+  try {
   const { data, error } = await window.supabase.auth.signInWithPassword({
     email,
     password
@@ -112,14 +116,20 @@ Object.assign(DormedsApp.prototype, {
     .eq('role', 'owner')
     .maybeSingle();
 
-  if (roleError || !admin) {
+  if(location.hash!==loginHash)return;
+  if(roleError){this.viewStaffStatus('Unable to verify Super Admin access','Check your connection and retry.',true);return;}
+  if (!admin) {
     await window.supabase.auth.signOut();
     showError('Access denied. Super Admin permission required.');
     return;
   }
 
   this.toast('Welcome to DORMEDS Super Admin! 🛡️');
-  location.hash = '#/super-admin/dashboard';
+  if(location.hash==='#/super-admin/dashboard')await this.route();
+  else location.hash = '#/super-admin/dashboard';
+  }catch{
+    if(location.hash===loginHash)showError('Could not complete sign-in. Check your connection and retry.');
+  }finally{this._authBusy=false;}
 },
 
 async saLogout() {

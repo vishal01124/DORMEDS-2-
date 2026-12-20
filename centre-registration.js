@@ -31,7 +31,7 @@ P.submitCentreEmail=async function(form){
   if(!data.session){this._centreAuthMode='login';this.viewCentreEmailLogin(byId('app'));show(byId('centre-auth-message'),'Check your email for the verification link. Open it in this browser, then sign in here with your chosen password. Do not register again.');return;}
   const profile=await this._refreshAuthenticatedProfile();
   if(!profile){show(msg,this._staffAccessIssue||'Account session is ready but the profile could not load. Press Sign in again to retry.');return;}
-  if(!['customer','service_centre'].includes(profile.role)){await sb.auth.signOut();show(msg,'This account does not have centre access. Use a dedicated centre account.');return;}
+  if(!['customer','service_centre'].includes(profile.role)){this.viewStaffStatus('Centre Admin access unavailable','This account has another staff role. Sign out and use the email approved for this centre.',true);return;}
   try{window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
   this._centreAuthMode='login';
   const target=profile.role==='service_centre'?'#/service-centre/bookings':'#/centre-register';
