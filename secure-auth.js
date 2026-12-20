@@ -29,7 +29,7 @@
         if (event === 'SIGNED_OUT') {
           this.user = null; this.role = null; this.adminRole = null;
           if (!location.hash.startsWith('#/super-admin')) location.hash = '#/';
-        } else if (sessionNow) {
+        } else if (sessionNow && !this._authBusy && event !== 'TOKEN_REFRESHED') {
           setTimeout(() => this._refreshAuthenticatedProfile().then(() => this.route()), 0);
         }
       });
@@ -40,12 +40,12 @@
     async _refreshAuthenticatedProfile() {
       const sb = window.supabase;
       const { data: { user }, error: userError } = await sb.auth.getUser();
-      if (userError || !user) { this.user = null; this.role = null; return null; }
+      if (userError || !user) { this.user = null; this.role = null; this.adminRole = null; return null; }
       const { data: profile, error } = await sb.from('user_profiles')
         .select('user_id,full_name,phone,role,admin_role,centre_id,status')
         .eq('user_id', user.id).maybeSingle();
       if (error || !profile || profile.status !== 'active') {
-        this.user = null; this.role = null;
+        this.user = null; this.role = null; this.adminRole = null;
         return null;
       }
       this.user = {
@@ -82,6 +82,7 @@
       if (role === 'owner-login') { location.hash = '#/super-admin'; return; }
 
       const profile = await this._refreshAuthenticatedProfile();
+      if (location.hash !== hash && location.hash) return;
       if (!profile) {
         location.hash = '#/login/customer';
         return;
@@ -196,14 +197,7 @@
       try {
         const { data, error } = await window.supabase.auth.verifyOtp({ phone: phoneE164(phone), token, type: 'sms' });
         if (error || !data.user) throw error || new Error('OTP verification failed.');
-        const uid = data.user.id;
-        if (role === 'customer') {
-          const { error: profileError } = await window.supabase.from('user_profiles').upsert({
-            user_id: uid, full_name: name || data.user.user_metadata?.full_name || 'Customer',
-            phone: phoneE164(phone), role: 'customer', status: 'active'
-          }, { onConflict: 'user_id' });
-          if (profileError) throw profileError;
-        }
+        // Profiles are created by the trusted auth.users trigger; never overwrite role or approval from the browser.
         const profile = await this._refreshAuthenticatedProfile();
         const expectedRole = role === 'service-centre' ? 'service_centre' : role;
         if (!profile || profile.role !== expectedRole) {
@@ -223,7 +217,8 @@
     otpNav() {},
     async logout() {
       await window.supabase?.auth?.signOut();
-      if(this._physioNotifyChannel){window.supabase?.removeChannel(this._physioNotifyChannel);this._physioNotifyChannel=null;}
+      for (const key of ['_physioNotifyChannel','_centreBookingChannel','_careLabChannel']) { if(this[key]) { await window.supabase?.removeChannel(this[key]); this[key]=null; } }
+      this._bookingDraft=null; this._bookingChoice=null; this._dmCareRows=[]; this._dmNearbySelected={};
       localStorage.removeItem('dmed_user');localStorage.removeItem('dmed_role');localStorage.removeItem('dmed_admin_role');
       this.user = null; this.role = null; this.adminRole = null;
       this._authMode = 'login';

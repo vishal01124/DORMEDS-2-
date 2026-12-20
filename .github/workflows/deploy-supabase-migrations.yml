@@ -1,12 +1,6 @@
 name: Verify DORMEDS Supabase migrations (dry run only)
 
 on:
-  push:
-    branches:
-      - feature/secure-auth-booking-flow
-    paths:
-      - 'supabase/migrations/**'
-      - '.github/workflows/deploy-supabase-migrations.yml'
   workflow_dispatch:
 
 permissions:

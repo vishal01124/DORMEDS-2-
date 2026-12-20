@@ -43,8 +43,8 @@ Deno.serve(async (req) => {
     if (role === "service_centre") {
       const { data: centre, error: centreLookupError } = await adminClient
         .from("service_centres").select("id,category,auth_user_id").eq("id", centreId).maybeSingle();
-      if (centreLookupError || !centre || centre.category !== "physio" || centre.auth_user_id) {
-        return Response.json({ error: centre?.auth_user_id ? "This centre already has an assigned login" : "Physiotherapy centre not found" }, { status: 404, headers: cors });
+      if (centreLookupError || !centre || !["physio", "lab"].includes(centre.category) || centre.auth_user_id) {
+        return Response.json({ error: centre?.auth_user_id ? "This centre already has an assigned login" : "Physiotherapy centre or diagnostic lab not found" }, { status: 404, headers: cors });
       }
     }
     const e164 = "+91" + phone;
@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
       phone: e164,
       role,
       admin_role: role === "admin" ? (body.admin_role || "support") : null,
-      centre_id: centreId,
+      centre_id: role === "service_centre" ? centreId : null,
       status: "active",
     });
     if (profileError) {
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
     }
     if (role === "service_centre") {
       const { data: linkedCentre, error: centreError } = await adminClient.from("service_centres")
-        .update({ auth_user_id: created.user.id }).eq("id", centreId).select("id").maybeSingle();
+        .update({ auth_user_id: created.user.id }).eq("id", centreId).is("auth_user_id", null).select("id").maybeSingle();
       if (centreError || !linkedCentre) {
         await adminClient.auth.admin.deleteUser(created.user.id);
         throw centreError || new Error("Unable to link service centre account");

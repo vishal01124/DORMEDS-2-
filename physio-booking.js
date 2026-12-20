@@ -223,6 +223,8 @@
         .on('postgres_changes',{event:'INSERT',schema:'public',table:'user_notifications',filter:'user_id=eq.'+this.user.id},payload=>{
           const n=payload.new||{};
           this.toast(n.title+': '+n.body,'info');
+          const panel=document.getElementById('care-notifications');if(panel)this.loadCareNotifications?.(panel.parentElement);
+          if(document.getElementById('my-physio-bookings'))this.loadCustomerPhysioBookings();
         }).subscribe();
     },
 

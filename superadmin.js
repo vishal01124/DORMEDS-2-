@@ -142,6 +142,7 @@ async viewSuperAdminPanel(app, view) {
       { id:'audit',     icon:'📝', l:'Audit Trail' },
       { id:'centres', icon:'🏥', l:'Service Centres' },
       { id:'access', icon:'🔐', l:'Access Control' },
+      { id:'care-bookings', icon:'📅', l:'Care Bookings' },
     ];
     const viewFns = {
       dashboard:   () => this.saDashboard(),
@@ -152,6 +153,7 @@ async viewSuperAdminPanel(app, view) {
       audit:       () => this.saAuditTrail(),
       centres:      () => this.saServiceCentres(),
       access:       () => this.saAccessManagement(),
+      'care-bookings': () => this.saCareBookings(),
     };
     const content = await (viewFns[view] || viewFns.dashboard)();
     const pageTitle = navItems.find(i => i.id === view)?.l || 'Dashboard';
