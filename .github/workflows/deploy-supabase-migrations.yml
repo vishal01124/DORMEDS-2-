@@ -1,26 +1,33 @@
-name: Deploy DORMEDS Supabase migrations
+name: Verify DORMEDS Supabase migrations (dry run only)
 
 on:
   push:
     branches:
       - feature/secure-auth-booking-flow
     paths:
-      - "supabase/migrations/**"
-      - ".github/workflows/deploy-supabase-migrations.yml"
+      - 'supabase/migrations/**'
+      - '.github/workflows/deploy-supabase-migrations.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: dormeds-supabase-dry-run
+  cancel-in-progress: false
+
 jobs:
-  deploy:
-    name: Apply reviewed database migrations
+  preview:
+    name: Validate credentials and preview migrations (no apply)
+    if: github.ref == 'refs/heads/feature/secure-auth-booking-flow'
     runs-on: ubuntu-latest
     environment: supabase-production
     timeout-minutes: 20
     steps:
-      - name: Checkout feature branch
+      - name: Checkout reviewed feature branch
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Validate required deployment secrets
         env:
@@ -30,9 +37,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$SUPABASE_ACCESS_TOKEN" || -z "$SUPABASE_DB_PASSWORD" ]]; then
-            echo "::error::Configure SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD in GitHub Actions secrets (or the supabase-production environment)."
+            echo '::error::Both required Supabase environment secrets must be configured.'
             exit 1
           fi
+          echo 'Both required secrets are configured (values not displayed).'
 
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
@@ -41,15 +49,21 @@ jobs:
 
       - name: Link to the existing DORMEDS Supabase project
         env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase link --project-ref qnykfkkppeolnmahwtfz --password "$SUPABASE_DB_PASSWORD"
 
-      - name: Preview pending migrations
+      - name: Preview pending migrations without applying them
         env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --dry-run --linked --password "$SUPABASE_DB_PASSWORD"
 
-      - name: Apply pending migrations
-        env:
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD" --yes
+      - name: Document review gate
+        run: |
+          echo 'Dry run completed. No production migration was applied by this workflow.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Production application is intentionally disabled. A separate reviewed deployment with explicit owner approval is required.' >> "$GITHUB_STEP_SUMMARY"
+
+# SAFETY: there is deliberately no apply job or input that enables one.
+# After reviewing the dry-run output and SQL, obtain explicit owner approval
+# before introducing/running a separate protected production migration workflow.
