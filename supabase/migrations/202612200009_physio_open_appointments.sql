@@ -154,7 +154,7 @@ with check (public.dormeds_is_owner() or (public.dormeds_centre_authorized(centr
 
 create or replace function public.set_lab_booking_status(p_booking_id uuid,p_status text)
 returns void language plpgsql security definer set search_path=public
-as $
+as $$
 declare v_booking public.lab_bookings%rowtype;
 begin
  if public.dormeds_profile_role() is distinct from 'service_centre' then raise exception 'Service centre account required'; end if;
@@ -169,7 +169,7 @@ begin
  values(v_booking.customer_id,case when p_status='accepted' then 'Lab booking accepted' when p_status='rejected' then 'Lab booking rejected' else 'Lab booking completed' end,
  case when p_status='accepted' then 'The laboratory accepted your appointment.' when p_status='rejected' then 'The laboratory could not accept this slot. Choose another lab or time.' else 'Your lab booking was marked completed. You can now rate the service.' end);
 end;
-$;
+$$;
 
 create or replace function public.set_physio_payment_paid(p_booking_id uuid)
 returns void language plpgsql security definer set search_path = public
@@ -186,14 +186,14 @@ $body$;
 
 create or replace function public.set_lab_payment_paid(p_booking_id uuid)
 returns void language plpgsql security definer set search_path=public
-as $
+as $$
 begin
  if public.dormeds_profile_role() is distinct from 'service_centre' then raise exception 'Service centre account required'; end if;
  update public.lab_bookings b set payment_status='paid',updated_at=now() from public.service_centres c
  where b.id=p_booking_id and c.id=b.centre_id and c.category='lab' and public.dormeds_centre_authorized(c.id) and b.payment_status='pending' and b.status in ('accepted','completed');
  if not found then raise exception 'Payment cannot be marked paid for this booking'; end if;
 end;
-$;
+$$;
 
 
 COMMIT;
