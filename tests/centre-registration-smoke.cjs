@@ -37,6 +37,27 @@ vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
  context.location.hash='#/login/pharmacy';a._refreshAuthenticatedProfile=async()=>null;await a.route();assert.match(app.innerHTML,/Continue with Google/);await a.signInGoogle();assert.equal(oauth,1);
  a._refreshAuthenticatedProfile=async()=>({role:'service_centre',user_id:'applicant'});
  context.location.hash='#/';await a.route();assert.equal(context.location.hash,'#/service-centre/bookings');
+ const realView=DormedsApp.prototype.viewCentreRegistration;
+ const elements={'app':app,'dm-centre-request-status':{innerHTML:'',textContent:''},'dm-centre-apply-form':{innerHTML:''},'dm-centre-form-message':{textContent:''}};
+ context.document.getElementById=id=>elements[id]||null;
+ a.user={id:'applicant'};context.location.hash='#/centre-register';let saved=[],writes=0,claim=null,applicationResponse={data:'request-123',error:null};
+ const rowsQuery={select(){return this},eq(){return this},order:async()=>({data:saved,error:null})};
+ context.window.supabase={from:()=>rowsQuery,rpc:async(name,args)=>{
+  if(name==='dormeds_claim_centre_invite')return {data:claim,error:null};
+  if(name==='dormeds_centre_apply'){writes++;assert.equal(args.p_details.phone,'+919999999999');return applicationResponse;}
+  throw Error(name);
+ }};
+ await realView.call(a,app,{role:'customer',user_id:'applicant'});
+ assert.match(elements['dm-centre-apply-form'].innerHTML,/Submit registration request/);
+ const registration={values:{name:'Centre',category:'physio',phone:'+91 9999999999',owner_name:'Owner',address:'Address'},querySelector:()=>btn,checkValidity:()=>true,reportValidity(){}};
+ await a.submitCentreRegistration(registration);
+ assert.equal(writes,1);assert.match(elements['dm-centre-request-status'].innerHTML,/Registration submitted successfully/);assert.match(elements['dm-centre-request-status'].innerHTML,/request-123/);
+ applicationResponse={error:{message:'Failed to fetch'}};
+ saved=[{id:'request-123',status:'pending',name:'Centre'}];
+ await a.submitCentreRegistration(registration);assert.equal(writes,2);assert.match(elements['dm-centre-request-status'].innerHTML,/Pending Super Admin approval/);
+ saved=[];claim='centre-id';await realView.call(a,app,{role:'customer',user_id:'applicant'});assert.equal(context.location.hash,'#/service-centre/bookings');
+ context.location.hash='#/centre-register';claim=null;applicationResponse={error:{message:'Address required'}};
+ await realView.call(a,app,{role:'customer',user_id:'applicant'});await a.submitCentreRegistration(registration);assert.match(elements['dm-centre-form-message'].textContent,/Address required/);assert.match(elements['dm-centre-apply-form'].innerHTML,/Submit registration request/);
  vm.runInNewContext(fs.readFileSync('superadmin.js','utf8'),context);
  const values={'provision-email':'staff@example.org','provision-role':'service_centre','provision-centre-value':'00000000-1111-2222-3333-444444444444'};
  context.document.getElementById=id=>id==='app'?app:{value:values[id]||''};

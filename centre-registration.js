@@ -5,13 +5,13 @@ const P=DormedsApp.prototype;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const byId=id=>document.getElementById(id);
 const field=(label,name,type='text',opts='')=>'<label style="display:block;margin:10px 0">'+label+'<input class="inp" style="width:100%" name="'+name+'" type="'+type+'" '+opts+'></label>';
-const details=()=>field('Centre name *','name','text','required maxlength="160"')+'<label>Centre category<select class="inp" name="category" required><option value="physio">Physiotherapy</option><option value="lab">Diagnostic laboratory</option></select></label>'+field('Responsible owner name *','owner_name','text','required maxlength="120"')+field('Public centre phone *','phone','tel','required pattern="[+]?[0-9]{10,15}"')+field('Complete public address *','address','text','required maxlength="500"')+field('Latitude','latitude','number','min="-90" max="90" step="any"')+field('Longitude','longitude','number','min="-180" max="180" step="any"')+field('Registration / licence reference (if applicable)','registration_reference','text','maxlength="250"')+'<label>Services offered<textarea class="inp" name="services" maxlength="2000"></textarea></label>';
-const getDetails=f=>Object.fromEntries(['name','category','owner_name','phone','address','latitude','longitude','services','registration_reference'].map(k=>[k,String(f.get(k)||'').trim()]));
+const details=()=>field('Centre name *','name','text','required maxlength="160"')+'<label>Centre category<select class="inp" name="category" required><option value="physio">Physiotherapy</option><option value="lab">Diagnostic laboratory</option></select></label>'+field('Responsible owner name *','owner_name','text','required maxlength="120"')+field('Public centre phone *','phone','tel','required maxlength="24" inputmode="tel" placeholder="10-digit mobile or +91..."')+field('Complete public address *','address','text','required maxlength="500"')+field('Latitude','latitude','number','min="-90" max="90" step="any"')+field('Longitude','longitude','number','min="-180" max="180" step="any"')+field('Registration / licence reference (if applicable)','registration_reference','text','maxlength="250"')+'<label>Services offered<textarea class="inp" name="services" maxlength="2000"></textarea></label>';
+const getDetails=f=>{const d=Object.fromEntries(['name','category','owner_name','phone','address','latitude','longitude','services','registration_reference'].map(k=>[k,String(f.get(k)||'').trim()]));d.phone=d.phone.replace(/[\s()-]/g,'');return d;};
 const show=(el,msg)=>{if(el)el.textContent=msg;};
 const centreUrl=()=>location.origin+location.pathname;
 P.viewCentreEmailLogin=function(app){
  const register=this._centreAuthMode==='register';
- app.innerHTML='<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>'+(register?'Create centre account':'Centre Admin sign in')+'</h2><p class="login-sub">Physiotherapy and laboratory centres · Email &amp; password</p><form onsubmit="event.preventDefault();A.submitCentreEmail(this)">'+(register?field('Owner full name *','full_name','text','required maxlength="120" autocomplete="name"'):'')+'<label>Email address<input class="inp" type="email" id="centre-auth-email" name="email" autocomplete="email" required maxlength="254"></label><label>Password<input class="inp" type="password" name="password" autocomplete="'+(register?'new-password':'current-password')+'" required '+(register?'minlength="8"':'')+'></label><div id="centre-auth-message" role="status" style="margin:12px 0"></div><button class="btn btn-p btn-block" type="submit">'+(register?'Create account':'Sign in')+'</button></form><button class="btn btn-g btn-block" onclick="A.toggleCentreAuthMode()">'+(register?'Already registered? Sign in':'New centre? Create account')+'</button>'+(!register?'<button class="btn btn-g btn-block" onclick="A.sendCentrePasswordReset()">Forgot password / Set password for existing email</button>':'')+'<p>New accounts submit a registration request or claim an invitation. Only Super Admin can grant centre access.</p><button class="btn btn-g btn-block" onclick="location.hash=\'#/portals\'">Back to staff portal</button></div></div>';
+ app.innerHTML='<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>'+(register?'Create centre account':'Centre Admin sign in')+'</h2><p class="login-sub">Physiotherapy and laboratory centres · Email &amp; password</p><form onsubmit="event.preventDefault();A.submitCentreEmail(this)">'+(register?field('Owner full name *','full_name','text','required maxlength="120" autocomplete="name"'):'')+'<label>Email address<input class="inp" type="email" id="centre-auth-email" name="email" autocomplete="email" required maxlength="254" value="'+esc(this._centreEmailHint||'')+'"></label><label>Password<input class="inp" type="password" name="password" autocomplete="'+(register?'new-password':'current-password')+'" required '+(register?'minlength="8"':'')+'></label><div id="centre-auth-message" role="status" style="margin:12px 0"></div><button class="btn btn-p btn-block" type="submit">'+(register?'Create account':'Sign in')+'</button></form><button class="btn btn-g btn-block" onclick="A.toggleCentreAuthMode()">'+(register?'Already registered? Sign in':'New centre? Create account')+'</button>'+(!register?'<button class="btn btn-g btn-block" onclick="A.sendCentrePasswordReset()">Forgot password / Set password for existing email</button><button class="btn btn-g btn-block" onclick="A.resendCentreVerification()">Resend verification email</button>':'')+'<p>New accounts submit a registration request or claim an invitation. Only Super Admin can grant centre access.</p><button class="btn btn-g btn-block" onclick="location.hash=\'#/portals\'">Back to staff portal</button></div></div>';
 };
 P.toggleCentreAuthMode=function(){this._centreAuthMode=this._centreAuthMode==='register'?'login':'register';this.viewCentreEmailLogin(byId('app'));};
 P.submitCentreEmail=async function(form){
@@ -20,24 +20,33 @@ P.submitCentreEmail=async function(form){
  btn.disabled=true;
  try{
   const email=String(f.get('email')||'').trim(),password=String(f.get('password')||''),sb=window.supabase;
+  this._centreEmailHint=email;
   if(this._centreAuthMode==='register'){
    try{window.sessionStorage?.setItem('dm_centre_registration_intent','1');}catch{}
   }
   const {data,error}=this._centreAuthMode==='register'
-   ?await sb.auth.signUp({email,password,options:{data:{full_name:String(f.get('full_name')||'').trim()},emailRedirectTo:centreUrl()+'#/centre-register'}})
+   ?await sb.auth.signUp({email,password,options:{data:{full_name:String(f.get('full_name')||'').trim(),dormeds_onboarding:'centre'},emailRedirectTo:centreUrl()+'#/centre-register'}})
    :await sb.auth.signInWithPassword({email,password});
   if(error)throw error;
-  if(!data.session){show(msg,'Check your email for the verification link. Open it in this browser, then sign in.');return;}
+  if(!data.session){this._centreAuthMode='login';this.viewCentreEmailLogin(byId('app'));show(byId('centre-auth-message'),'Check your email for the verification link. Open it in this browser, then sign in here with your chosen password. Do not register again.');return;}
   const profile=await this._refreshAuthenticatedProfile();
-  if(!profile||!['customer','service_centre'].includes(profile.role)){
-   await sb.auth.signOut();show(msg,'This account does not have centre access. Use a dedicated centre account.');return;
-  }
+  if(!profile){show(msg,this._staffAccessIssue||'Account session is ready but the profile could not load. Press Sign in again to retry.');return;}
+  if(!['customer','service_centre'].includes(profile.role)){await sb.auth.signOut();show(msg,'This account does not have centre access. Use a dedicated centre account.');return;}
   try{window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
   this._centreAuthMode='login';
   const target=profile.role==='service_centre'?'#/service-centre/bookings':'#/centre-register';
   if(location.hash===target)await this.route();else location.hash=target;
  }catch(e){show(msg,e.message||'Unable to sign in. Try resetting your password.');}
  finally{this._authBusy=false;btn.disabled=false;}
+};
+P.resendCentreVerification=async function(){
+ const input=byId('centre-auth-email'),email=input?.value.trim(),msg=byId('centre-auth-message');
+ if(!email||!input.checkValidity()){show(msg,'Enter your registered email first.');return;}
+ if(this._authBusy)return;this._authBusy=true;
+ try{
+  const {error}=await window.supabase.auth.resend({type:'signup',email,options:{emailRedirectTo:centreUrl()+'#/centre-register'}});
+  show(msg,error?error.message:'If verification is still needed, check your email. If already verified, sign in with your password.');
+ }catch(e){show(msg,'Unable to resend verification email. Try again later.');}finally{this._authBusy=false;}
 };
 P.sendCentrePasswordReset=async function(){
  const input=byId('centre-auth-email'),email=input?.value.trim(),msg=byId('centre-auth-message');
@@ -74,31 +83,76 @@ P.viewStaffLanding=function(app,profile){
  const host=app.querySelector('.land-content');
  if(host&&(!profile||profile.role==='customer'))host.insertAdjacentHTML('beforeend','<div class="card" style="padding:16px;margin-top:16px"><h3>Register a physiotherapy centre or diagnostic lab</h3><p>Sign in with email and password, submit centre details or claim a Super Admin invitation.</p><button class="btn btn-p btn-block" onclick="location.hash=\'#/centre-register\'">Register / Check my request</button></div>');
 };
+const activeRequest=r=>['pending','approved','invited'].includes(r.status);
+const centreRows=async uid=>window.supabase.from('centre_registration_requests').select('id,name,category,status,centre_id,created_at').eq('applicant_user_id',uid).order('created_at',{ascending:false});
+const requestStatus=(rows)=>rows.map(r=>'<div class="card" style="padding:12px;margin:10px 0"><strong>'+esc(r.name)+'</strong><p>Status: '+esc(r.status==='pending'?'Pending Super Admin approval':r.status)+'</p><p>Request reference: '+esc(r.id)+'</p>'+(r.centre_id?'<p>Centre ID: '+esc(r.centre_id)+'</p>':'')+'</div>').join('');
+const applyForm=()=>'<form onsubmit="event.preventDefault();A.submitCentreRegistration(this)" oninvalid="A.showCentreFieldError(event)" novalidate>'+details()+'<p id="dm-centre-form-message" role="status" style="margin:12px 0"></p><button class="btn btn-p btn-block" type="submit">Submit registration request</button></form>';
+P.showCentreFieldError=function(event){show(byId('dm-centre-form-message'),event.target.validationMessage||'Complete all required fields.');};
 P.viewCentreRegistration=async function(app,profile){
- if(!profile){try{window.sessionStorage?.setItem('dm_centre_registration_intent','1');}catch{}this.viewLogin(app,'service-centre');return;}
+ if(!profile){try{window.sessionStorage?.setItem('dm_centre_registration_intent','1');}catch{}this._centreAuthMode='login';this.viewLogin(app,'service-centre');show(byId('centre-auth-message'),'Sign in after verifying your email. If the confirmation link has expired, resend it below.');return;}
  if(profile.role==='service_centre'){location.hash='#/service-centre/bookings';return;}
  if(profile.role!=='customer'){this.viewStaffStatus('Dedicated centre account required','Use a separate email account to register a centre.',true);return;}
- app.innerHTML='<div class="login" style="align-items:flex-start;padding:20px"><div class="login-card" style="max-width:680px;width:100%"><h2>Centre registration</h2><p>Register your physiotherapy centre or laboratory for Super Admin review. No patient data is available until approval.</p><div id="dm-centre-request-status" role="status">Checking your existing requests…</div><button class="btn btn-g btn-block" onclick="A.route()">Refresh approval status / Open dashboard</button><button class="btn btn-g btn-block" onclick="A.claimCentreInvitation()">Check / claim my email invitation</button><div id="dm-centre-apply-form"></div><button class="btn btn-g btn-block" onclick="location.hash=\'#/centre-password-reset\'">Set / change password</button><button class="btn btn-g btn-block" onclick="A.staffPortalSignOut()">Sign out</button><button class="btn btn-g btn-block" onclick="location.hash=\'#/portals\'">Back to staff portal</button></div></div>';
- const root=byId('dm-centre-request-status');
+ app.innerHTML='<div class="login" style="align-items:flex-start;padding:20px"><div class="login-card" style="max-width:680px;width:100%"><h2>Centre registration</h2><p>Submit your centre details for Super Admin review. You will receive a request reference once saved.</p><div id="dm-centre-request-status" role="status">Checking your existing requests…</div><button class="btn btn-g btn-block" onclick="A.route()">Refresh approval status / Open dashboard</button><button class="btn btn-g btn-block" onclick="A.claimCentreInvitation()">Check / claim my email invitation</button><div id="dm-centre-apply-form"></div><button class="btn btn-g btn-block" onclick="location.hash=\'#/centre-password-reset\'">Set / change password</button><button class="btn btn-g btn-block" onclick="A.staffPortalSignOut()">Sign out</button><button class="btn btn-g btn-block" onclick="location.hash=\'#/portals\'">Back to staff portal</button></div></div>';
+ const root=byId('dm-centre-request-status'),formRoot=byId('dm-centre-apply-form');
  try{
- const {data,error}=await window.supabase.from('centre_registration_requests').select('id,name,category,status,centre_id,created_at').eq('applicant_user_id',profile.user_id).order('created_at',{ascending:false});
- if(root!==byId('dm-centre-request-status'))return;
- if(error){show(root,'Could not load your registration: '+(error.message||'Please retry.'));return;}
- const rows=data||[],pending=rows.some(r=>['pending','approved','invited'].includes(r.status));
- root.innerHTML=(rows.some(r=>r.status==='pending')?'<p class="badge badge-w">Registration submitted — awaiting Super Admin approval. Refresh status after approval.</p>':'')+rows.map(r=>'<div class="card" style="padding:12px;margin:10px 0"><strong>'+esc(r.name)+'</strong><p>Status: '+esc(r.status)+(r.centre_id?' · Centre ID: '+esc(r.centre_id):'')+'</p></div>') .join('')||'<p>No registration request yet.</p>';
- if(!pending)byId('dm-centre-apply-form').innerHTML='<form onsubmit="event.preventDefault();A.submitCentreRegistration(this)">'+details()+'<p id="dm-centre-form-message" role="status"></p><button class="btn btn-p btn-block" type="submit">Submit registration request</button></form>';
+  const {data,error}=await centreRows(profile.user_id);
+  if(root!==byId('dm-centre-request-status')||this.user?.id!==profile.user_id)return;
+  if(error){show(root,'Could not load your registration: '+(error.message||'Please retry.'));return;}
+  const rows=data||[];
+  root.innerHTML=requestStatus(rows)||'<p>No registration request yet.</p>';
+  if(rows.some(activeRequest))return;
+  // Invitations have no applicant_user_id until claimed; check before attempting a new request.
+  if(this._centreClaimBusy){show(root,'Checking invitation. Please refresh approval status shortly.');return;}
+  this._centreClaimBusy=true;
+  let claim;
+  try{claim=await window.supabase.rpc('dormeds_claim_centre_invite');}catch(error){claim={error};}
+  finally{this._centreClaimBusy=false;}
+  if(root!==byId('dm-centre-request-status')||this.user?.id!==profile.user_id)return;
+  if(claim.error){show(root,'Could not check existing invitation: '+(claim.error.message||'Please retry.')+' You may retry the check using Refresh.');return;}
+  if(claim.data){show(root,'Approved invitation linked. Opening centre dashboard…');location.hash='#/service-centre/bookings';return;}
+  formRoot.innerHTML=applyForm();
  }catch(e){show(root,'Could not check requests. Refresh and retry.');}
 };
 P.submitCentreRegistration=async function(form){
- const btn=form.querySelector('button[type=submit]'),msg=byId('dm-centre-form-message');btn.disabled=true;
- try{const {error}=await window.supabase.rpc('dormeds_centre_apply',{p_details:getDetails(new FormData(form))});if(error)throw error;await this.route();}
- catch(e){show(msg,e.message||'Request failed.');}finally{btn.disabled=false;}
+ if(this._centreApplyBusy)return;
+ const btn=form.querySelector('button[type=submit]'),msg=byId('dm-centre-form-message'),root=byId('dm-centre-request-status'),formRoot=byId('dm-centre-apply-form');
+ const details=getDetails(new FormData(form));
+ if(!form.checkValidity()){form.reportValidity();show(msg,'Complete all required fields with valid values.');return;}
+ if(!/^[+]?[0-9]{10,15}$/.test(details.phone)){show(msg,'Enter a valid phone number (10–15 digits, optional + prefix).');return;}
+ const uid=this.user?.id;if(!uid){show(msg,'Please sign in again before submitting.');return;}
+ this._centreApplyBusy=true;btn.disabled=true;btn.textContent='Submitting…';show(msg,'Saving your registration. Please wait.');
+ try{
+  let response;
+  try{response=await window.supabase.rpc('dormeds_centre_apply',{p_details:details});}catch(error){response={error};}
+  if(this.user?.id!==uid||formRoot!==byId('dm-centre-apply-form'))return;
+  if(!response.error&&response.data){
+   root.innerHTML='<div class="card" style="padding:16px"><h3>Registration submitted successfully</h3><p>Request reference: '+esc(response.data)+'</p><p>Status: Pending Super Admin approval. No further submission is needed.</p></div>';
+   formRoot.innerHTML='';this.toast('Registration saved. Awaiting Super Admin approval.','success');return;
+  }
+  // A connection error can arrive after the insert committed. Check saved state before allowing another write.
+  let check;
+  for(const wait of [0,600,1400]){
+   if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+   if(this.user?.id!==uid||formRoot!==byId('dm-centre-apply-form'))return;
+   try{check=await centreRows(uid);}catch(error){check={error};}
+   if(!check?.error&&(check.data||[]).some(activeRequest))break;
+   if(!check?.error&&!/failed to fetch|network|timeout|abort/i.test(String(response.error?.message||'')))break;
+  }
+  if(this.user?.id!==uid||formRoot!==byId('dm-centre-apply-form'))return;
+  const existing=(check?.data||[]).find(activeRequest);
+  if(!check?.error&&existing){root.innerHTML=requestStatus([existing]);formRoot.innerHTML='';this.toast('Existing request verified. No duplicate submission needed.','success');return;}
+  const err=String(response.error?.message||'No request reference returned');
+  show(msg,check?.error?'Could not verify whether the request was saved. Check approval status before retrying. Your form is still here.':/duplicate key|centre_request_one_active_email/i.test(err)?'This email already has a request or invitation. Use Check / claim my email invitation or contact Super Admin.':err+' — your form has been retained. You can correct the details and retry.');
+ }catch(e){show(msg,'Could not save or verify the request. Refresh approval status before retrying.');}
+ finally{this._centreApplyBusy=false;btn.disabled=false;btn.textContent='Submit registration request';}
 };
 P.claimCentreInvitation=async function(){
- const root=byId('dm-centre-request-status');
+ if(this._centreClaimBusy||this._centreApplyBusy)return;
+ const root=byId('dm-centre-request-status');this._centreClaimBusy=true;
  try{const {data,error}=await window.supabase.rpc('dormeds_claim_centre_invite');if(error)throw error;if(!data){show(root,'No approved invitation for this email. Submit a request or contact Super Admin.');return;}
- await this._refreshAuthenticatedProfile();location.hash='#/service-centre/bookings';}
+ show(root,'Invitation claimed. Opening centre dashboard…');location.hash='#/service-centre/bookings';}
  catch(e){show(root,e.message||'Cannot claim invitation.');}
+ finally{this._centreClaimBusy=false;}
 };
 const isAccess=()=>location.hash==='#/super-admin/access';
 const pendingStatus=r=>r&&['pending','invited'].includes(r.status);

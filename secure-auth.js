@@ -32,6 +32,9 @@
         if(session)await this._refreshAuthenticatedProfile();
       }catch(e){
         console.error('DORMEDS session initialization failed',e?.code||e?.name||'unknown');
+        let centreIntent=staffSite&&location.hash==='#/centre-register';
+        try{centreIntent=centreIntent||staffSite&&window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';}catch{}
+        if(centreIntent){if(typeof history!=='undefined')history.replaceState(null,'',location.pathname+'#/login/service-centre');this._centreAuthMode='login';this.viewCentreEmailLogin(document.getElementById('app'));const msg=document.getElementById('centre-auth-message');if(msg)msg.textContent='Could not restore the verification session. Sign in using your verified email and password, or resend the verification email.';return;}
         this.viewStaffStatus('Unable to verify session','Please refresh the page and try again.',true);
         return;
       }
@@ -40,6 +43,8 @@
           this.user = null; this.role = null; this.adminRole = null;
           if (!location.hash.startsWith('#/super-admin')) location.hash = '#/';
         } else if (sessionNow && !this._authBusy && !['TOKEN_REFRESHED','INITIAL_SESSION'].includes(event)) {
+          // Repeated SIGNED_IN events on tab focus must not erase a centre registration in progress.
+          if(event==='SIGNED_IN'&&location.hash==='#/centre-register'&&this.user?.id===sessionNow.user?.id)return;
           setTimeout(() => this.route(), 0);
         }
       });
@@ -49,6 +54,7 @@
 
     async _refreshAuthenticatedProfile() {
       this._staffAccessIssue=null;
+      this._centreOnboardingHint=false;
       const sb = window.supabase;
       const { data: { user }, error: userError } = await sb.auth.getUser();
       if (userError || !user) { this.user = null; this.role = null; this.adminRole = null; return null; }
@@ -60,6 +66,7 @@
         this.user = null; this.role = null; this.adminRole = null;
         return null;
       }
+      this._centreOnboardingHint=user.user_metadata?.dormeds_onboarding==='centre'; // navigation hint only, never authorization
       this.user = {
         id: user.id, name: safeName(profile.full_name || user.user_metadata?.full_name || user.user_metadata?.name),
         phone: String(profile.contact_phone || profile.phone || user.phone || '').replace(/^\+91/, '').replace(/\D/g,''),
@@ -80,7 +87,12 @@
       this._guestBrowsing=false;
       const staffSite=window.DORMEDS_STAFF_PORTAL===true;
       const staffHash=/^#\/(?:super-admin|owner-login|portals|centre-register|centre-password-reset|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
-      if(staffSite){const oauthError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(oauthError){this.viewStaffStatus('Sign-in or email verification could not finish','Check the Supabase redirect URL, then return to staff sign-in and try again.',true);return;}}
+      if(staffSite){const oauthError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(oauthError){
+        let centreIntent=hash==='#/centre-register'||hash==='#/login/service-centre';
+        try{centreIntent=centreIntent||window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';}catch{}
+        if(centreIntent){if(typeof history!=='undefined')history.replaceState(null,'',location.pathname+'#/login/service-centre');this._centreAuthMode='login';this.viewCentreEmailLogin(app);const msg=document.getElementById('centre-auth-message');if(msg)msg.textContent='Email link could not restore a session. If email is verified, sign in with your password. Otherwise resend verification.';return;}
+        this.viewStaffStatus('Sign-in or email verification could not finish','Check the Supabase redirect URL, then return to staff sign-in and try again.',true);return;
+      }}
       if(!staffSite&&staffHash){this.openStaffPortal(hash);return;}
       if(staffSite&&/^#\/(?:customer|login\/customer|reset-password)(?:\/|$)/.test(hash)){this.openCustomerPortal();return;}
       if (hash.startsWith('#/super-admin')) {
@@ -96,9 +108,10 @@
         const existing = await this._refreshAuthenticatedProfile();
         if (location.hash && location.hash !== hash) return;
         if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
-        if(staffSite&&existing){let intent=false;try{intent=window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}if(intent&&existing.role==='customer'){location.hash='#/centre-register';return;}}
+        if(staffSite&&existing){let intent=this._centreOnboardingHint;try{intent=intent||window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}if(intent&&existing.role==='customer'){location.hash='#/centre-register';return;}}
         if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
         if (!existing) { location.hash='#/customer/home'; return; }
+        if(!staffSite&&existing.role==='customer'&&this._centreOnboardingHint){this.openStaffPortal('#/centre-register');return;}
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
         return;
       }
