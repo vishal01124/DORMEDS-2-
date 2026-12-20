@@ -74,21 +74,56 @@ P.cCareStage=function(k,stage){
  if(stage==='therapy')return top+'<h3 style="margin:14px 0">Choose '+(k==='physio'?'therapy':'test')+'</h3><div class="dm-care-grid">'+c.servicesList.map((s,i)=>{const n=amount(s,k,x.visit);return '<button class="dm-care-card" style="text-align:left" '+(n===null?'disabled':'')+' onclick="A.choosePublishedService('+i+')"><strong>'+esc(s.service_name)+'</strong><p>'+ (n===null?'Visit price not published':money(n))+'</p></button>';}).join('')+'</div></div>';
  this._bookingDraft=null;this._bookingSlot=null;this._bookingSlots=[];
  const field=(label,id,type='text',extra='')=>'<div class="inp-grp"><label for="'+id+'">'+label+'</label><input class="inp" id="'+id+'" type="'+type+'" '+extra+'/></div>';
- return top+'<section class="dm-care-card" style="margin-top:12px"><h3>'+esc(x.service.service_name)+' · '+money(x.charge)+'</h3><form id="care-details" onsubmit="event.preventDefault();A.reviewCareBooking()" oninput="A.invalidateCareReview()"><div class="dm-care-form">'+field('Patient Full Name *','care-name','text','required maxlength="120" value="'+esc(this.user?.name||'')+'"')+field('Mobile Number *','care-phone','tel','required maxlength="10" inputmode="numeric" value="'+esc(this.user?.phone||'')+'"')+(k==='physio'?field('Age *','care-age','number','required min="1" max="120"')+'<div class="inp-grp"><label for="care-condition">Medical condition / reason *</label><textarea required class="inp" id="care-condition" maxlength="1000"></textarea></div><div class="inp-grp"><label for="care-notes">Additional notes (optional)</label><textarea class="inp" id="care-notes" maxlength="1000"></textarea></div>':'')+(x.visit==='home'?'<div class="inp-grp"><label for="care-address">Complete residential address *</label><textarea required class="inp" id="care-address" maxlength="1000"></textarea></div>'+field('Area / PIN code *','care-pin','text','required inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}"')+field('Landmark','care-landmark','text','maxlength="200"'):'')+field('Appointment date *','care-date','date','required min="'+dateToday()+'" value="'+dateToday()+'" onchange="A.clearCareSlots()"')+'</div>'+(k==='physio'?'<div class="inp-grp" style="margin:10px 0"><label for="care-preferred-time">Preferred appointment time (IST) *</label><select id="care-preferred-time" class="inp" required>'+preferredOptions(dateToday())+'</select><p>The centre confirms or changes your requested time. These are request times, not guaranteed availability.</p></div>':'<button type="button" class="btn btn-g" onclick="A.loadPublishedSlots()">Show available slots</button><div id="care-slots" style="margin:10px 0">Choose a date and load slots.</div>')+'<p>Payment: '+pay(x.visit)+' · Pending</p><button class="btn btn-p btn-block" type="submit">Review booking</button></form><div id="care-review" style="margin-top:14px"></div></section></div>';
+ const appointment='<section style="margin:18px 0 10px;color:var(--text-primary)">'+
+  '<label for="care-date"><strong>Appointment date (IST) *</strong></label>'+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
+  '<input type="date" class="inp" id="care-date" required min="'+dateToday()+'" value="'+dateToday()+'" style="flex:1 1 190px;min-width:0;max-width:100%;color-scheme:'+(document.documentElement?.dataset.theme==='light'?'light':'dark')+'" onchange="A.changeCareDate()">'+
+  [0,1].map(i=>'<button type="button" class="btn btn-g" style="border:1px solid var(--border);color:var(--text-primary)" onclick="A.changeCareDate('+i+')">'+(i?'Tomorrow':'Today')+'</button>').join('')+
+  '</div></section>';
+ if(k==='lab'&&typeof setTimeout==='function')setTimeout(()=>{
+  if(this._bookingChoice===x&&document.getElementById('care-slots')?.dataset.initial==='yes')this.loadPublishedSlots();
+ },0);
+ return top+'<section class="dm-care-card" style="margin-top:12px"><h3>'+esc(x.service.service_name)+' · '+money(x.charge)+'</h3><form id="care-details" onsubmit="event.preventDefault();A.reviewCareBooking()" oninput="A.invalidateCareReview()"><div class="dm-care-form">'+field('Patient Full Name *','care-name','text','required maxlength="120" value="'+esc(this.user?.name||'')+'"')+field('Mobile Number *','care-phone','tel','required maxlength="10" inputmode="numeric" value="'+esc(this.user?.phone||'')+'"')+(k==='physio'?field('Age *','care-age','number','required min="1" max="120"')+'<div class="inp-grp"><label for="care-condition">Medical condition / reason *</label><textarea required class="inp" id="care-condition" maxlength="1000"></textarea></div><div class="inp-grp"><label for="care-notes">Additional notes (optional)</label><textarea class="inp" id="care-notes" maxlength="1000"></textarea></div>':'')+(x.visit==='home'?'<div class="inp-grp"><label for="care-address">Complete residential address *</label><textarea required class="inp" id="care-address" maxlength="1000"></textarea></div>'+field('Area / PIN code *','care-pin','text','required inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}"')+field('Landmark','care-landmark','text','maxlength="200"'):'')+'</div>'+appointment+(k==='physio'?'<div class="inp-grp" style="margin:10px 0"><label for="care-preferred-time">Preferred appointment time (IST) *</label><select id="care-preferred-time" class="inp" required>'+preferredOptions(dateToday())+'</select><p>The centre confirms or changes your requested time. These are request times, not guaranteed availability.</p></div>':'<button type="button" class="btn btn-g" onclick="A.loadPublishedSlots()">Show available slots</button><div id="care-slots" data-initial="yes" aria-live="polite" style="margin:10px 0">Loading available slots…</div>')+'<p>Payment: '+pay(x.visit)+' · Pending</p><button class="btn btn-p btn-block" type="submit">Review booking</button></form><div id="care-review" style="margin-top:14px"></div></section></div>';
 };
 P.choosePublishedService=function(i){const x=this._bookingChoice,s=x?.centre.servicesList[i];if(!s)return;const n=amount(s,x.kind,x.visit);if(n===null)return error(this,'Select a service with published charges.');x.service=s;x.charge=n;location.hash=path(x.kind)+'/details';};
 P.invalidateCareReview=function(){this._bookingDraft=null;const el=document.getElementById('care-review');if(el)el.innerHTML='';};
 P.clearCareSlots=function(){this.invalidateCareReview();this._bookingSlot=null;this._bookingSlots=[];const preferred=document.getElementById('care-preferred-time');if(preferred)preferred.innerHTML=preferredOptions(val('care-date'));const el=document.getElementById('care-slots');if(el)el.textContent='Load slots for the new date.';};
-P.loadPublishedSlots=async function(){
- this.clearCareSlots();const x=this._bookingChoice,d=val('care-date'),el=document.getElementById('care-slots');
- if(!x||!el||!d||d<dateToday())return error(this,'Choose a valid appointment date.');
- el.textContent='Loading available slots…';
- const {data,error:e}=await window.supabase.rpc(x.kind==='physio'?'get_available_physio_slots':'get_available_care_slots',{p_centre_id:x.centre.id,p_date:d});
- if(this._bookingChoice!==x||val('care-date')!==d||document.getElementById('care-slots')!==el)return;
- if(e){el.textContent=e.message;return;}
- this._bookingSlots=data||[];this._bookingSlotDate=d;this.renderPublishedSlots();
+P.changeCareDate=function(offset){
+ const input=document.getElementById('care-date');
+ input.min=dateToday();
+ if(offset===0||offset===1)input.value=new Date(Date.now()+(330+1440*offset)*60000).toISOString().slice(0,10);
+ if(this._bookingChoice?.kind==='lab')return this.loadPublishedSlots();
+ this.clearCareSlots();
 };
-P.renderPublishedSlots=function(){const el=document.getElementById('care-slots');if(!el)return;el.innerHTML=this._bookingSlots.map((s,i)=>'<button type="button" class="btn '+(s===this._bookingSlot?'btn-p':'btn-g')+' btn-sm" style="margin:4px" onclick="A.selectPublishedSlot('+i+')">'+esc(s.slot_start.slice(0,5))+'–'+esc(s.slot_end.slice(0,5))+'</button>').join('')||'No slots available. Choose another date.';};
+P.loadPublishedSlots=async function(){
+ this.clearCareSlots();
+ const x=this._bookingChoice,d=val('care-date'),el=document.getElementById('care-slots');
+ if(!x||!el)return;
+ el.dataset.initial='no';
+ const request=this._slotRequest=(this._slotRequest||0)+1;
+ if(!d||d<dateToday()){el.textContent='Choose today or a future date.';return;}
+ el.textContent='Loading available slots…';
+ try{
+  const {data,error:e}=await window.supabase.rpc('get_available_care_slots',{p_centre_id:x.centre.id,p_date:d});
+  if(e)throw e;
+  if(request!==this._slotRequest||this._bookingChoice!==x||val('care-date')!==d||document.getElementById('care-slots')!==el)return;
+  this._bookingSlots=data||[];this._bookingSlotDate=d;this.renderPublishedSlots();
+ }catch{
+  if(request===this._slotRequest)el.textContent='Could not load times. Press Show available slots to retry.';
+ }
+};
+P.renderPublishedSlots=function(){
+ const el=document.getElementById('care-slots');if(!el)return;
+ const d=this._bookingSlotDate,slots=this._bookingSlots;
+ const day=new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+ const hint=d===dateToday()?'Only upcoming times are shown. Select Tomorrow for the next day.':'Choose another date to see more times.';
+ el.innerHTML='<strong>'+esc(day)+' · IST</strong><p style="margin:6px 0">'+
+  (slots.length?slots.length+' available '+(slots.length===1?'slot':'slots'):'No slots available')+'. '+hint+'</p>'+
+  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px">'+slots.map((s,i)=>{
+   const active=s===this._bookingSlot;
+   return '<button type="button" aria-pressed="'+active+'" class="btn btn-sm '+(active?'btn-p':'btn-g')+'" style="min-height:44px;border:1px solid var(--border);'+(active?'':'color:var(--text-primary);background:var(--bg-input)')+'" onclick="A.selectPublishedSlot('+i+')">'+esc(s.slot_start.slice(0,5))+'–'+esc(s.slot_end.slice(0,5))+'</button>';
+  }).join('')+'</div>';
+};
 P.selectPublishedSlot=function(i){this.invalidateCareReview();this._bookingSlot=this._bookingSlots[i];this.renderPublishedSlots();};
 P.reviewCareBooking=function(){
  const x=this._bookingChoice,d=val('care-date'),s=x?.kind==='physio'?preferredTimes(d).find(t=>t.slot_start===val('care-preferred-time')):this._bookingSlot,name=val('care-name'),phone=val('care-phone'),age=Number(val('care-age')),condition=val('care-condition'),notes=val('care-notes'),pin=val('care-pin'),address=val('care-address'),landmark=val('care-landmark');
