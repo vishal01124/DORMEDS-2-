@@ -96,7 +96,7 @@
         const existing = await this._refreshAuthenticatedProfile();
         if (location.hash && location.hash !== hash) return;
         if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
-        if(staffSite&&existing?.role==='customer'){let intent=false;try{intent=window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}if(intent){location.hash='#/centre-register';return;}}
+        if(staffSite&&existing){let intent=false;try{intent=window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}if(intent&&existing.role==='customer'){location.hash='#/centre-register';return;}}
         if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
         if (!existing) { location.hash='#/customer/home'; return; }
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
@@ -113,7 +113,11 @@
       if (role === 'login') {
         const profile = await this._refreshAuthenticatedProfile();
         if(staffSite&&this._staffAccessIssue&&location.hash===hash){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
-        if (profile && location.hash === hash) { if(staffSite&&profile.role==='customer')this.viewStaffLanding(app,profile);else location.hash='#/'; return; }
+        if(profile&&location.hash===hash){
+          if(staffSite&&profile.role==='customer'&&view==='service-centre'){location.hash='#/centre-register';return;}
+          if(staffSite&&profile.role==='customer')this.viewStaffLanding(app,profile);else location.hash='#/';
+          return;
+        }
         if (location.hash === hash) this.viewLogin(app, view);
         return;
       }
@@ -121,7 +125,7 @@
 
       const profile = await this._refreshAuthenticatedProfile();
       if (location.hash !== hash && location.hash) return;
-      if(role==='centre-register'&&staffSite){await this.viewCentreRegistration(app,profile);return;}
+      if(role==='centre-register'&&staffSite){if(this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}await this.viewCentreRegistration(app,profile);return;}
       if (!profile) {
         if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if(role==='customer') {
@@ -137,7 +141,7 @@
         location.hash=['pharmacy','delivery','admin','service-centre'].includes(staffRole)?'#/login/'+staffRole:'#/portals';return;
       }
 
-      if(staffSite&&profile.role==='customer'){this.viewStaffLanding(app,profile);return;}
+      if(staffSite&&profile.role==='customer'){if(role==='service-centre'){location.hash='#/centre-register';return;}this.viewStaffLanding(app,profile);return;}
       if (role.startsWith('admin-')) {
         const requested = role.slice(6);
         if (profile.role !== 'admin' || profile.admin_role !== requested) {
@@ -186,7 +190,8 @@
       const customer = role === 'customer';
       if(customer){this.viewCustomerEmailLogin(app);return;}
       const title = {customer:'Customer',pharmacy:'Pharmacy',delivery:'Delivery Partner',admin:'Admin','service-centre':'Centre Admin'}[role];
-      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+(customer?'Create your account or sign in securely with Google. Your mobile number is collected separately for bookings.':'Sign in with your Google account. New accounts have customer access only until a verified Super Admin approves the staff role.')+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/portals\'">← Back</button></div></div>';
+      this._selectedGoogleRole=role;
+      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+(role==='service-centre'?'Sign in with Google to register your centre, check your application, claim an invitation, or open your approved Centre Admin dashboard.':'Sign in with your Google account. Staff access requires Super Admin approval.')+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/portals\'">← Back</button></div></div>';
     },
 
     async signInGoogle() {
@@ -196,6 +201,8 @@
       if(btn){btn.disabled=true;btn.textContent='Connecting to Google…';}
       try {
         const redirectTo=location.origin+location.pathname;
+        // Browser state is only a navigation hint; Supabase continues to verify role and identity.
+        try{if(this._selectedGoogleRole==='service-centre')window.sessionStorage?.setItem('dm_centre_registration_intent','1');else window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
         const {error}=await window.supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo,queryParams:{prompt:'select_account'}}});
         if(error)throw error;
       } catch(error) {

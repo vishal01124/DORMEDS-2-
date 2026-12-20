@@ -352,20 +352,38 @@ async viewSuperAdminPanel(app, view) {
   },
 
   async saProvisionAccount() {
-    const email=document.getElementById('provision-email')?.value?.trim();
+    const email=document.getElementById('provision-email')?.value?.trim().toLowerCase();
     const role=document.getElementById('provision-role')?.value;
     const admin_role=document.getElementById('provision-admin-value')?.value;
     const centre_id=document.getElementById('provision-centre-value')?.value?.trim();
-    if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){this.toast('Enter a valid registered Google email.','error');return;}
-    if(role==='service_centre' && !centre_id){this.toast('Enter the existing service centre UUID.','error');return;}
+    const say=message=>this.toast(String(message||'Approval failed').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),'error');
+    if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say('Enter a valid registered Google email.');return;}
+    if(role==='service_centre' && !centre_id){say('Select an existing unassigned service centre.');return;}
     if(!window.confirm('Approve '+email+' for the selected staff role? Verify the person before granting access.'))return;
-    const body={role,email};
-    if(role==='admin') body.admin_role=admin_role;
-    if(role==='service_centre') body.centre_id=centre_id;
-    const {data,error}=await window.supabase.functions.invoke('admin-provision-user',{body});
-    if(error || data?.error){this.toast(data?.error||error.message,'error');return;}
-    this.toast('Google account approved. Staff can sign in again to access the assigned portal.','success');
-    await this.viewSuperAdminPanel(document.getElementById('app'),'access');
+    if(this._provisioningAccount)return;
+    this._provisioningAccount=true;
+    try{
+      const sb=window.supabase;
+      if(role==='service_centre'){
+        const {data:request,error:requestError}=await sb.from('centre_registration_requests').select('status,centre_id').eq('email',email).in('status',['pending','invited','approved']).maybeSingle();
+        if(requestError){say(requestError.message);return;}
+        if(request?.status==='pending'){say('This account has a registration request. Review and approve it in Centre registration requests above.');return;}
+        if(request?.status==='invited'){say('An invitation already exists. The centre owner must sign in with that Gmail and select Claim my invitation.');return;}
+        if(request?.status==='approved'){say('This centre account has already been approved. Check its assigned centre and access status.');return;}
+      }
+      // Existing migration 005 already authorizes this RPC only for verified owners.
+      // Direct invocation exposes validation errors without relying on a deployed Edge Function.
+      const {data,error}=await sb.rpc('dormeds_approve_google_staff',{
+        p_email:email,p_role:role,
+        p_admin_role:role==='admin'?admin_role:null,
+        p_centre_id:role==='service_centre'?centre_id:null
+      });
+      if(error){say(error.message);return;}
+      if(!data){say('Approval did not return a user ID. Check the account and try again.');return;}
+      this.toast('Google account approved. Staff can sign in to the assigned portal.','success');
+      await this.viewSuperAdminPanel(document.getElementById('app'),'access');
+    }catch(error){say(error?.message);}
+    finally{this._provisioningAccount=false;}
   },
 
   async saSetAccessStatus(userId,status) {

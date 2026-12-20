@@ -1,13 +1,40 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 class DormedsApp{viewStaffLanding(){} saAccessManagement(){} toast(){}}
 const app={innerHTML:'',querySelector:()=>null};
-const context={DormedsApp,console,location:{hash:'#/centre-register'},document:{getElementById:id=>id==='app'?app:null},window:{DORMEDS_STAFF_PORTAL:true},Date};
+const sessionStore=new Map();
+const context={DormedsApp,console,location:{hash:'#/centre-register',origin:'https://example.org',pathname:'/staff.html'},document:{getElementById:id=>id==='app'?app:null},window:{DORMEDS_STAFF_PORTAL:true,sessionStorage:{setItem:(k,v)=>sessionStore.set(k,v),getItem:k=>sessionStore.get(k),removeItem:k=>sessionStore.delete(k)}},Date};
 vm.runInNewContext(fs.readFileSync('secure-auth.js','utf8'),context);
 vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
 (async()=>{
  const a=new DormedsApp();a._refreshAuthenticatedProfile=async()=>({role:'customer',user_id:'applicant'});
  a.viewCentreRegistration=async(app,p)=>{a.received=p;};
  await a.route();assert.equal(a.received.role,'customer');
+ context.location.hash='#/login/service-centre';await a.route();assert.equal(context.location.hash,'#/centre-register');
+ context.location.hash='#/service-centre/bookings';await a.route();assert.equal(context.location.hash,'#/centre-register');
+ a._refreshAuthenticatedProfile=async()=>null;
+ context.location.hash='#/login/service-centre';await a.route();assert.match(app.innerHTML,/register your centre/);
+ let oauth;
+ context.window.supabase={auth:{signInWithOAuth:async v=>{oauth=v;return {error:null}}}};
+ await a.signInGoogle();assert.equal(oauth.options.redirectTo,'https://example.org/staff.html');
+ assert.equal(sessionStore.get('dm_centre_registration_intent'),'1');
+ a._refreshAuthenticatedProfile=async()=>({role:'customer',user_id:'applicant'});
+ context.location.hash='#/';await a.route();assert.equal(context.location.hash,'#/centre-register');
+ assert.equal(sessionStore.has('dm_centre_registration_intent'),false);
+ a._refreshAuthenticatedProfile=async()=>({role:'service_centre',user_id:'applicant'});
+ context.location.hash='#/';await a.route();assert.equal(context.location.hash,'#/service-centre/bookings');
+ vm.runInNewContext(fs.readFileSync('superadmin.js','utf8'),context);
+ const values={'provision-email':'staff@example.org','provision-role':'service_centre','provision-centre-value':'00000000-1111-2222-3333-444444444444'};
+ context.document.getElementById=id=>id==='app'?app:{value:values[id]||''};
+ context.window.confirm=()=>true;
+ let call,request=null,lastToast='';
+ const builder={select(){return this},eq(){return this},in(){return this},maybeSingle:async()=>({data:request,error:null})};
+ context.window.supabase={from:()=>builder,rpc:async(name,args)=>{call={name,args};return {data:'user1',error:null};}};
+ a.toast=msg=>lastToast=msg;a.viewSuperAdminPanel=async()=>{};
+ await a.saProvisionAccount();assert.equal(call.name,'dormeds_approve_google_staff');assert.equal(call.args.p_centre_id,values['provision-centre-value']);
+ call=null;request={status:'pending'};await a.saProvisionAccount();assert.equal(call,null);assert.match(lastToast,/registration request/);
+ request=null;context.window.supabase.rpc=async()=>({data:null,error:{message:'Ask the staff member to sign in with their Google account first'}});
+ await a.saProvisionAccount();assert.match(lastToast,/sign in with their Google account first/);
+
  const sql=fs.readFileSync('supabase/migrations/202612200008_centre_registration_requests.sql','utf8');
  assert.match(sql,/ENABLE ROW LEVEL SECURITY/i);
  assert.match(sql,/applicant_user_id=auth.uid\(\) OR public.dormeds_is_owner\(\)/);
