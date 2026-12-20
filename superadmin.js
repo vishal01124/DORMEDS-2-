@@ -343,17 +343,17 @@ async viewSuperAdminPanel(app, view) {
       .in('role',['admin','pharmacy','delivery','service_centre']).order('created_at',{ascending:false});
     const {data:availableCentres}=await window.supabase.from('service_centres').select('id,name,category').is('auth_user_id',null).order('name');
     return `<div><h2 style="font-size:var(--text-xl);color:#E2D9F3">🔐 Staff Access Control</h2>
-      <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Staff sign in with Google as a customer first. Verify their identity and approve their existing Google account here. No SMS is required.</p>
-      <div class="sa-card" style="margin-bottom:var(--s-5)"><h3>Approve a Google staff account</h3>
+      <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Centre owners register with verified email and password. Other staff sign in with Google first. Verify identity before granting access. No SMS is required.</p>
+      <div class="sa-card" style="margin-bottom:var(--s-5)"><h3>Approve an existing staff account</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px">
-          <div><label>Registered Google email *</label><input class="sa-inp-dark" type="email" id="provision-email" placeholder="name@gmail.com"/></div>
+          <div><label>Registered email *</label><input class="sa-inp-dark" type="email" id="provision-email" placeholder="name@gmail.com"/></div>
           <div><label>Account type</label><select class="sa-inp-dark" id="provision-role" onchange="document.getElementById('provision-admin-role').style.display=this.value==='admin'?'block':'none';document.getElementById('provision-centre-id').style.display=this.value==='service_centre'?'block':'none'">
             <option value="pharmacy">Pharmacy</option><option value="delivery">Delivery Partner</option><option value="admin">Admin</option><option value="service_centre">Service Centre</option>
           </select></div>
           <div id="provision-admin-role" style="display:none"><label>Admin permission</label><select class="sa-inp-dark" id="provision-admin-value"><option value="support">Customer Care</option><option value="counsellor">Counsellor</option></select></div>
           <div id="provision-centre-id" style="display:none"><label>Existing service centre *</label><select class="sa-inp-dark" id="provision-centre-value"><option value="">Select unassigned centre</option>${(availableCentres||[]).map(c=>`<option value="${safe(c.id)}">${safe(c.name)} — ${safe(c.category)}</option>`).join('')}</select></div>
         </div>
-        <button class="btn btn-p" style="margin-top:16px" onclick="A.saProvisionAccount()">Approve Existing Google Account</button>
+        <button class="btn btn-p" style="margin-top:16px" onclick="A.saProvisionAccount()">Approve Existing Account</button>
       </div>
       <div class="sa-card"><h3>Provisioned accounts</h3>${error?'<p style="color:#F87171">'+String(error.message)+'</p>':`<div class="sa-table-wrap"><table class="sa-table"><thead><tr><th>Name</th><th>Mobile</th><th>Role</th><th>Centre ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${(profiles||[]).map(p=>`<tr><td>${safe(p.full_name)}</td><td>${safe(p.phone)}</td><td>${safe(p.admin_role||p.role)}</td><td>${safe(p.centre_id||'—')}</td><td>${safe(p.status)}</td><td><button class="btn btn-g btn-sm" onclick="A.saSetAccessStatus('${p.user_id}','${p.status==='active'?'disabled':'active'}')">${p.status==='active'?'Disable':'Activate'}</button></td></tr>`).join('')}</tbody></table></div>`}</div>
     </div>`;
@@ -365,7 +365,7 @@ async viewSuperAdminPanel(app, view) {
     const admin_role=document.getElementById('provision-admin-value')?.value;
     const centre_id=document.getElementById('provision-centre-value')?.value?.trim();
     const say=message=>this.toast(String(message||'Approval failed').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),'error');
-    if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say('Enter a valid registered Google email.');return;}
+    if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say('Enter a valid registered email.');return;}
     if(role==='service_centre' && !centre_id){say('Select an existing unassigned service centre.');return;}
     if(!window.confirm('Approve '+email+' for the selected staff role? Verify the person before granting access.'))return;
     if(this._provisioningAccount)return;
@@ -376,19 +376,17 @@ async viewSuperAdminPanel(app, view) {
         const {data:request,error:requestError}=await sb.from('centre_registration_requests').select('status,centre_id').eq('email',email).in('status',['pending','invited','approved']).maybeSingle();
         if(requestError){say(requestError.message);return;}
         if(request?.status==='pending'){say('This account has a registration request. Review and approve it in Centre registration requests above.');return;}
-        if(request?.status==='invited'){say('An invitation already exists. The centre owner must sign in with that Gmail and select Claim my invitation.');return;}
+        if(request?.status==='invited'){say('An invitation already exists. The centre owner must sign in with that email and select Claim my invitation.');return;}
         if(request?.status==='approved'){say('This centre account has already been approved. Check its assigned centre and access status.');return;}
       }
       // Existing migration 005 already authorizes this RPC only for verified owners.
       // Direct invocation exposes validation errors without relying on a deployed Edge Function.
-      const {data,error}=await sb.rpc('dormeds_approve_google_staff',{
-        p_email:email,p_role:role,
-        p_admin_role:role==='admin'?admin_role:null,
-        p_centre_id:role==='service_centre'?centre_id:null
-      });
+      const {data,error}=role==='service_centre'
+       ?await sb.rpc('dormeds_approve_email_centre',{p_email:email,p_centre_id:centre_id})
+       :await sb.rpc('dormeds_approve_google_staff',{p_email:email,p_role:role,p_admin_role:role==='admin'?admin_role:null,p_centre_id:null});
       if(error){say(error.message);return;}
       if(!data){say('Approval did not return a user ID. Check the account and try again.');return;}
-      this.toast('Google account approved. Staff can sign in to the assigned portal.','success');
+      this.toast('Account approved. Staff can sign in to the assigned portal.','success');
       await this.viewSuperAdminPanel(document.getElementById('app'),'access');
     }catch(error){say(error?.message);}
     finally{this._provisioningAccount=false;}

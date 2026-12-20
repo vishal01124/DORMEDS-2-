@@ -1,5 +1,5 @@
 /* DORMEDS secure Supabase authentication layer.
- * Customer browsing is public; customer accounts use email/password. Staff sign in with Google. Staff roles are approved by the owner only.
+ * Customer browsing is public; customer accounts use email/password. Centre Admin uses email/password; other staff sign in with Google. Staff roles are approved by the owner only.
  * Super Admin email/password + app_admins owner verification stays in superadmin.js.
  */
 (() => {
@@ -56,7 +56,7 @@
         .select('user_id,full_name,phone,contact_phone,role,admin_role,centre_id,status')
         .eq('user_id', user.id).maybeSingle();
       if (error || !profile || profile.status !== 'active') {
-        this._staffAccessIssue=error?'Unable to read your staff profile. Please retry.':!profile?'Your profile is not available yet. Ask Super Admin to verify your Google account.':'Your staff access is pending or disabled. Contact Super Admin.';
+        this._staffAccessIssue=error?'Unable to read your staff profile. Please retry.':!profile?'Your profile is not available yet. Ask Super Admin to verify your account.':'Your staff access is pending or disabled. Contact Super Admin.';
         this.user = null; this.role = null; this.adminRole = null;
         return null;
       }
@@ -79,8 +79,8 @@
       try {
       this._guestBrowsing=false;
       const staffSite=window.DORMEDS_STAFF_PORTAL===true;
-      const staffHash=/^#\/(?:super-admin|owner-login|portals|centre-register|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
-      if(staffSite){const oauthError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(oauthError){this.viewStaffStatus('Google sign-in could not finish','Check the Supabase redirect URL, then return to staff sign-in and try again.',true);return;}}
+      const staffHash=/^#\/(?:super-admin|owner-login|portals|centre-register|centre-password-reset|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
+      if(staffSite){const oauthError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(oauthError){this.viewStaffStatus('Sign-in or email verification could not finish','Check the Supabase redirect URL, then return to staff sign-in and try again.',true);return;}}
       if(!staffSite&&staffHash){this.openStaffPortal(hash);return;}
       if(staffSite&&/^#\/(?:customer|login\/customer|reset-password)(?:\/|$)/.test(hash)){this.openCustomerPortal();return;}
       if (hash.startsWith('#/super-admin')) {
@@ -102,6 +102,13 @@
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
         return;
       }
+      if(role==='centre-password-reset'&&staffSite){
+        const profile=await this._refreshAuthenticatedProfile();
+        if(location.hash!==hash)return;
+        if(profile&&['customer','service_centre'].includes(profile.role))this.viewCentrePasswordReset(app);
+        else this.viewStaffStatus('Open a valid centre password reset link','Request a password reset from Centre Admin sign-in, then open the link in the same browser.',true);
+        return;
+      }
       if(role==='reset-password'){
         const profile=await this._refreshAuthenticatedProfile();
         if(location.hash!==hash)return;
@@ -114,7 +121,7 @@
         const profile = await this._refreshAuthenticatedProfile();
         if(staffSite&&this._staffAccessIssue&&location.hash===hash){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if(profile&&location.hash===hash){
-          if(staffSite&&profile.role==='customer'&&view==='service-centre'){location.hash='#/centre-register';return;}
+          if(staffSite&&view==='service-centre'&&['customer','service_centre'].includes(profile.role)){location.hash=profile.role==='customer'?'#/centre-register':'#/service-centre/bookings';return;}
           if(staffSite&&profile.role==='customer')this.viewStaffLanding(app,profile);else location.hash='#/';
           return;
         }
@@ -189,20 +196,21 @@
       if (!['customer','pharmacy','delivery','admin','service-centre'].includes(role)) role = 'customer';
       const customer = role === 'customer';
       if(customer){this.viewCustomerEmailLogin(app);return;}
+      if(role==='service-centre'){this._selectedGoogleRole=null;this.viewCentreEmailLogin(app);return;}
       const title = {customer:'Customer',pharmacy:'Pharmacy',delivery:'Delivery Partner',admin:'Admin','service-centre':'Centre Admin'}[role];
       this._selectedGoogleRole=role;
-      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+(role==='service-centre'?'Sign in with Google to register your centre, check your application, claim an invitation, or open your approved Centre Admin dashboard.':'Sign in with your Google account. Staff access requires Super Admin approval.')+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/portals\'">← Back</button></div></div>';
+      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+'Sign in with your Google account. Staff access requires Super Admin approval.'+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/portals\'">← Back</button></div></div>';
     },
 
     async signInGoogle() {
-      if (this._authBusy) return;
+      if (this._authBusy||this._selectedGoogleRole==='service-centre'||location.hash==='#/login/service-centre'||location.hash==='#/centre-register') return;
       this._authBusy = true;
       const btn=document.getElementById('google-login-btn'), errorEl=document.getElementById('auth-error');
       if(btn){btn.disabled=true;btn.textContent='Connecting to Google…';}
       try {
         const redirectTo=location.origin+location.pathname;
         // Browser state is only a navigation hint; Supabase continues to verify role and identity.
-        try{if(this._selectedGoogleRole==='service-centre')window.sessionStorage?.setItem('dm_centre_registration_intent','1');else window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
+        try{window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}
         const {error}=await window.supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo,queryParams:{prompt:'select_account'}}});
         if(error)throw error;
       } catch(error) {

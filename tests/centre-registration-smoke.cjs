@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 class DormedsApp{viewStaffLanding(){} saAccessManagement(){} toast(){}}
 const app={innerHTML:'',querySelector:()=>null};
 const sessionStore=new Map();
-const context={DormedsApp,console,location:{hash:'#/centre-register',origin:'https://example.org',pathname:'/staff.html'},document:{getElementById:id=>id==='app'?app:null},window:{DORMEDS_STAFF_PORTAL:true,sessionStorage:{setItem:(k,v)=>sessionStore.set(k,v),getItem:k=>sessionStore.get(k),removeItem:k=>sessionStore.delete(k)}},Date};
+const context={DormedsApp,console,location:{hash:'#/centre-register',origin:'https://example.org',pathname:'/staff.html'},document:{getElementById:id=>id==='app'?app:null},window:{DORMEDS_STAFF_PORTAL:true,sessionStorage:{setItem:(k,v)=>sessionStore.set(k,v),getItem:k=>sessionStore.get(k),removeItem:k=>sessionStore.delete(k)}},Date,FormData:class {constructor(form){this.form=form;}get(k){return this.form.values[k];}}};
 vm.runInNewContext(fs.readFileSync('secure-auth.js','utf8'),context);
 vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
 (async()=>{
@@ -12,14 +12,29 @@ vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
  context.location.hash='#/login/service-centre';await a.route();assert.equal(context.location.hash,'#/centre-register');
  context.location.hash='#/service-centre/bookings';await a.route();assert.equal(context.location.hash,'#/centre-register');
  a._refreshAuthenticatedProfile=async()=>null;
- context.location.hash='#/login/service-centre';await a.route();assert.match(app.innerHTML,/register your centre/);
- let oauth;
- context.window.supabase={auth:{signInWithOAuth:async v=>{oauth=v;return {error:null}}}};
- await a.signInGoogle();assert.equal(oauth.options.redirectTo,'https://example.org/staff.html');
- assert.equal(sessionStore.get('dm_centre_registration_intent'),'1');
- a._refreshAuthenticatedProfile=async()=>({role:'customer',user_id:'applicant'});
- context.location.hash='#/';await a.route();assert.equal(context.location.hash,'#/centre-register');
- assert.equal(sessionStore.has('dm_centre_registration_intent'),false);
+ context.location.hash='#/login/service-centre';await a.route();assert.match(app.innerHTML,/Centre Admin sign in/);assert.doesNotMatch(app.innerHTML,/Continue with Google/);
+ let oauth=0,used,signup,reset,changed;
+ const msg={textContent:''},btn={disabled:false},emailInput={value:'centre@example.org',checkValidity:()=>true};
+ context.document.getElementById=id=>id==='app'?app:id==='centre-auth-email'?emailInput:msg;
+ context.window.supabase={auth:{
+  signInWithOAuth:async()=>{oauth++;return {error:null};},
+  signInWithPassword:async v=>{used=v;return {data:{session:{}},error:null};},
+  signUp:async v=>{signup=v;return {data:{session:null},error:null};},
+  resetPasswordForEmail:async (email,opts)=>{reset={email,opts};return {error:null};},
+  updateUser:async v=>{changed=v;return {error:null};},signOut:async()=>({error:null})
+ }};
+ await a.signInGoogle();assert.equal(oauth,0);
+ const form={values:{email:'centre@example.org',password:'Test-password123',full_name:'Centre owner'},querySelector:()=>btn};
+ a.toggleCentreAuthMode();assert.match(app.innerHTML,/Create centre account/);await a.submitCentreEmail(form);
+ assert.equal(signup.options.emailRedirectTo,'https://example.org/staff.html#/centre-register');assert.match(msg.textContent,/verification link/);
+ a._centreAuthMode='login';a._refreshAuthenticatedProfile=async()=>({role:'customer',user_id:'applicant'});
+ await a.submitCentreEmail(form);assert.equal(used.email,'centre@example.org');assert.equal(context.location.hash,'#/centre-register');
+ a._refreshAuthenticatedProfile=async()=>({role:'service_centre',user_id:'applicant'});
+ context.location.hash='#/login/service-centre';await a.submitCentreEmail(form);assert.equal(context.location.hash,'#/service-centre/bookings');
+ await a.sendCentrePasswordReset();assert.equal(reset.opts.redirectTo,'https://example.org/staff.html#/centre-password-reset');
+ context.location.hash='#/centre-password-reset';await a.route();assert.match(app.innerHTML,/Set Centre Admin password/);
+ form.values.confirm_password=form.values.password;await a.updateCentrePassword(form);assert.equal(changed.password,form.values.password);assert.equal(context.location.hash,'#/login/service-centre');
+ context.location.hash='#/login/pharmacy';a._refreshAuthenticatedProfile=async()=>null;await a.route();assert.match(app.innerHTML,/Continue with Google/);await a.signInGoogle();assert.equal(oauth,1);
  a._refreshAuthenticatedProfile=async()=>({role:'service_centre',user_id:'applicant'});
  context.location.hash='#/';await a.route();assert.equal(context.location.hash,'#/service-centre/bookings');
  vm.runInNewContext(fs.readFileSync('superadmin.js','utf8'),context);
@@ -30,10 +45,10 @@ vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
  const builder={select(){return this},eq(){return this},in(){return this},maybeSingle:async()=>({data:request,error:null})};
  context.window.supabase={from:()=>builder,rpc:async(name,args)=>{call={name,args};return {data:'user1',error:null};}};
  a.toast=msg=>lastToast=msg;a.viewSuperAdminPanel=async()=>{};
- await a.saProvisionAccount();assert.equal(call.name,'dormeds_approve_google_staff');assert.equal(call.args.p_centre_id,values['provision-centre-value']);
+ await a.saProvisionAccount();assert.equal(call.name,'dormeds_approve_email_centre');assert.equal(call.args.p_centre_id,values['provision-centre-value']);
  call=null;request={status:'pending'};await a.saProvisionAccount();assert.equal(call,null);assert.match(lastToast,/registration request/);
- request=null;context.window.supabase.rpc=async()=>({data:null,error:{message:'Ask the staff member to sign in with their Google account first'}});
- await a.saProvisionAccount();assert.match(lastToast,/sign in with their Google account first/);
+ request=null;context.window.supabase.rpc=async()=>({data:null,error:{message:'Ask the centre owner to register and verify their email first'}});
+ await a.saProvisionAccount();assert.match(lastToast,/register and verify their email first/);
 
  const sql=fs.readFileSync('supabase/migrations/202612200008_centre_registration_requests.sql','utf8');
  assert.match(sql,/ENABLE ROW LEVEL SECURITY/i);
@@ -45,5 +60,10 @@ vm.runInNewContext(fs.readFileSync('centre-registration.js','utf8'),context);
  assert.match(sql,/auth_user_id IS NULL/);
  assert.match(sql,/'suspended','pending'/);
  assert.doesNotMatch(sql,/GRANT\s+.*(?:INSERT|UPDATE|DELETE)\s+ON/i);
+ const emailSql=fs.readFileSync('supabase/migrations/202612200010_centre_email_password.sql','utf8');
+ assert.match(emailSql,/u.email_confirmed_at IS NOT NULL/);assert.doesNotMatch(emailSql,/i.provider='google'/);
+ assert.match(emailSql,/REVOKE ALL ON FUNCTION public.dormeds_assign_verified_centre_email\(uuid,text,uuid\) FROM PUBLIC,anon,authenticated/);
+ assert.match(emailSql,/IF NOT public.dormeds_is_owner\(\) THEN RAISE EXCEPTION 'Super Admin required'/);
+ assert.match(emailSql,/approved centre reads own assignment/);
  console.log('Centre request routing and database authority contract checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

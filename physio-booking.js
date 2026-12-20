@@ -234,16 +234,21 @@
     async viewServiceCentreBookings(app) {
       const profile=await this._refreshAuthenticatedProfile();
       if(!profile || profile.role!=='service_centre'){
-        this.viewStaffStatus('Centre Admin access required',this._staffAccessIssue||'Ask Super Admin to approve your Google account.',true);return;
+        this.viewStaffStatus('Centre Admin access required',this._staffAccessIssue||'Ask Super Admin to approve your centre account.',true);return;
       }
       if(!profile.centre_id){
         this.viewStaffStatus('Centre not assigned','Ask Super Admin to link your account to an existing physiotherapy centre or laboratory.',true);return;
       }
       const currentHash=location.hash;
-      const {data:centre,error:centreError}=await window.supabase.from('service_centres').select('id,name,category,auth_user_id').eq('id',profile.centre_id).maybeSingle();
+      const {data:centre,error:centreError}=await window.supabase.from('service_centres').select('id,name,category,auth_user_id,subscription_status,subscription_end').eq('id',profile.centre_id).maybeSingle();
       if(location.hash!==currentHash||this.user?.id!==profile.user_id)return;
       if(centreError||!centre||centre.auth_user_id!==profile.user_id){
         this.viewStaffStatus('Centre assignment unavailable','Your assigned centre could not be verified. Ask Super Admin to check the centre link, then retry.',true);return;
+      }
+      // Approved accounts can open their assigned centre even with an inactive public listing.
+      if(centre.subscription_status && (centre.subscription_status!=='active'||!centre.subscription_end||centre.subscription_end<dateMin())){
+        app.innerHTML='<div class="dash"><main class="main"><header class="main-head"><h1>'+esc(centre.name)+'</h1></header><div class="main-body"><div class="card" style="padding:20px"><h2>Centre Admin access approved</h2><p>Centre type: '+esc(centre.category==='physio'?'Physiotherapy':'Laboratory')+'</p><p>Your account is linked. Public listing is not active. Ask Super Admin to activate the centre listing before managing bookings or services.</p><button class="btn btn-p" onclick="A.route()">Check status</button> <button class="btn btn-g" onclick="location.hash=\'#/centre-password-reset\'">Set / change password</button> <button class="btn btn-g" onclick="A.logout()">Sign out</button></div></div></main></div>';
+        return;
       }
       const isPhysio=centre.category==='physio';
       if(!isPhysio&&centre.category!=='lab'){this.viewStaffStatus('Unknown centre category','Ask Super Admin to verify the assigned category.',true);return;}
@@ -257,7 +262,7 @@
         .select('id,service_name,charge,active').eq('centre_id',profile.centre_id);
       if(location.hash!==currentHash||this.user?.id!==profile.user_id)return;
       app.innerHTML=`<div class="dash"><aside class="side"><div class="side-head"><span class="side-brand">DORMEDS Centre</span></div><div class="side-foot"><div class="side-link" onclick="A.logout()">Logout</div></div></aside>
-        <main class="main"><header class="main-head"><h1>${esc(centre.name)} — ${centre.category==='lab'?'Laboratory':'Physiotherapy'}</h1><div style="display:flex;gap:8px"><button class="btn btn-g btn-sm" onclick="A.route()">Refresh</button><button class="btn btn-g btn-sm" onclick="A.logout()">Sign out</button></div></header><div class="main-body page">
+        <main class="main"><header class="main-head"><h1>${esc(centre.name)} — ${centre.category==='lab'?'Laboratory':'Physiotherapy'}</h1><div style="display:flex;gap:8px"><button class="btn btn-g btn-sm" onclick="A.route()">Refresh</button><button class="btn btn-g btn-sm" onclick="location.hash=\'#/centre-password-reset\'">Change password</button><button class="btn btn-g btn-sm" onclick="A.logout()">Sign out</button></div></header><div class="main-body page">
         ${isPhysio?`<h2>Physiotherapy booking requests</h2>${error?'<p class="badge badge-e">Unable to load requests</p>':(bookings||[]).map(b=>`
           <div class="card" style="padding:var(--s-4);margin:var(--s-3) 0">
             <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${b.status==='accepted'?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(b.status)}</span></div>
