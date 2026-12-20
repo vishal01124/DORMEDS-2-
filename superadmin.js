@@ -316,7 +316,7 @@ async viewSuperAdminPanel(app, view) {
     const admin_role=document.getElementById('na_role')?.value || 'support';
     if(!email||!/^\S+@\S+\.\S+$/.test(email)){this.toast('Enter the registered Google email.','error');return;}
     const {data,error}=await window.supabase.functions.invoke('admin-provision-user',{body:{role:'admin',full_name,phone,admin_role}});
-    if(error || data?.error){this.toast(data?.error||error.message,'error');return;}
+    if(error || data?.error){let message=data?.error||error?.message||'Approval failed';try{const response=await error?.context?.json?.();if(response?.error)message=response.error;}catch{}this.toast(String(message).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),'error');return;}
     this.toast('Admin account provisioned. The user can sign in with mobile OTP.','success');
     await this.viewSuperAdminPanel(document.getElementById('app'),'admins');
   },
@@ -333,6 +333,7 @@ async viewSuperAdminPanel(app, view) {
     const {data:profiles,error}=await window.supabase.from('user_profiles')
       .select('user_id,full_name,phone,role,admin_role,centre_id,status,created_at')
       .in('role',['admin','pharmacy','delivery','service_centre']).order('created_at',{ascending:false});
+    const {data:availableCentres}=await window.supabase.from('service_centres').select('id,name,category').is('auth_user_id',null).order('name');
     return `<div><h2 style="font-size:var(--text-xl);color:#E2D9F3">🔐 Staff Access Control</h2>
       <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Staff sign in with Google as a customer first. Verify their identity and approve their existing Google account here. No SMS is required.</p>
       <div class="sa-card" style="margin-bottom:var(--s-5)"><h3>Approve a Google staff account</h3>
@@ -342,7 +343,7 @@ async viewSuperAdminPanel(app, view) {
             <option value="pharmacy">Pharmacy</option><option value="delivery">Delivery Partner</option><option value="admin">Admin</option><option value="service_centre">Service Centre</option>
           </select></div>
           <div id="provision-admin-role" style="display:none"><label>Admin permission</label><select class="sa-inp-dark" id="provision-admin-value"><option value="support">Customer Care</option><option value="counsellor">Counsellor</option></select></div>
-          <div id="provision-centre-id" style="display:none"><label>Existing Service Centre UUID *</label><input class="sa-inp-dark" id="provision-centre-value" placeholder="Centre ID"/></div>
+          <div id="provision-centre-id" style="display:none"><label>Existing service centre *</label><select class="sa-inp-dark" id="provision-centre-value"><option value="">Select unassigned centre</option>${(availableCentres||[]).map(c=>`<option value="${safe(c.id)}">${safe(c.name)} — ${safe(c.category)}</option>`).join('')}</select></div>
         </div>
         <button class="btn btn-p" style="margin-top:16px" onclick="A.saProvisionAccount()">Approve Existing Google Account</button>
       </div>

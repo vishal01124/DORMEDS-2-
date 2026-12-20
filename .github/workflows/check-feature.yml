@@ -24,3 +24,6 @@ jobs:
 
       - name: Smoke test centre dashboard and login recovery
         run: node tests/centre-login-smoke.cjs
+
+      - name: Smoke test centre onboarding contract
+        run: node tests/centre-registration-smoke.cjs

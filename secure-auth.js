@@ -79,7 +79,7 @@
       try {
       this._guestBrowsing=false;
       const staffSite=window.DORMEDS_STAFF_PORTAL===true;
-      const staffHash=/^#\/(?:super-admin|owner-login|portals|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
+      const staffHash=/^#\/(?:super-admin|owner-login|portals|centre-register|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
       if(staffSite){const oauthError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(oauthError){this.viewStaffStatus('Google sign-in could not finish','Check the Supabase redirect URL, then return to staff sign-in and try again.',true);return;}}
       if(!staffSite&&staffHash){this.openStaffPortal(hash);return;}
       if(staffSite&&/^#\/(?:customer|login\/customer|reset-password)(?:\/|$)/.test(hash)){this.openCustomerPortal();return;}
@@ -96,6 +96,7 @@
         const existing = await this._refreshAuthenticatedProfile();
         if (location.hash && location.hash !== hash) return;
         if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
+        if(staffSite&&existing?.role==='customer'){let intent=false;try{intent=window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}if(intent){location.hash='#/centre-register';return;}}
         if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
         if (!existing) { location.hash='#/customer/home'; return; }
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
@@ -120,6 +121,7 @@
 
       const profile = await this._refreshAuthenticatedProfile();
       if (location.hash !== hash && location.hash) return;
+      if(role==='centre-register'&&staffSite){await this.viewCentreRegistration(app,profile);return;}
       if (!profile) {
         if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if(role==='customer') {
