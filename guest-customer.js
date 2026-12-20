@@ -50,7 +50,7 @@
   };
   P.viewCustomerEmailLogin=function(app){
     const register=this._authMode==='register';
-    app.innerHTML='<div class="login"><div class="login-card"><div class="login-icon">🔐</div><h2>'+(register?'Create your customer account':'Customer sign in')+'</h2><p class="login-sub">Use your email and password to book or manage private records. No Google login required.</p><form onsubmit="event.preventDefault();A.submitCustomerEmail(this)">'+(register?'<label>Full name<input class="inp" name="full_name" required maxlength="120" autocomplete="name"></label>':'')+'<label>Email<input class="inp" id="customer-email" name="email" type="email" required autocomplete="email" maxlength="254"></label><label>Password<input class="inp" name="password" type="password" required minlength="8" autocomplete="'+(register?'new-password':'current-password')+'"></label><div id="customer-auth-message" role="status" style="margin:12px 0"></div><button class="btn btn-p btn-block" type="submit">'+(register?'Create account':'Sign in')+'</button></form><button class="btn btn-g btn-block" onclick="A.toggleAuthMode()">'+(register?'Already have an account? Sign in':'New customer? Create account')+'</button>'+(!register?'<button class="btn btn-g btn-block" onclick="A.sendCustomerPasswordReset()">Forgot password / set password for existing email</button>':'')+'<button class="btn btn-g btn-block" onclick="A._customerReturn=null;location.hash=\'#/customer/home\'">Continue browsing</button></div></div>';
+    app.innerHTML='<div class="login"><div class="login-card"><div class="login-icon">🔐</div><h2>'+(register?'Create your customer account':'Customer sign in')+'</h2><p class="login-sub">Use your email and password to book or manage private records. Already registered as a centre? Sign in with that same email and password.</p><form onsubmit="event.preventDefault();A.submitCustomerEmail(this)">'+(register?'<label>Full name<input class="inp" name="full_name" required maxlength="120" autocomplete="name"></label>':'')+'<label>Email<input class="inp" id="customer-email" value="'+esc(this._customerEmailHint||'')+'" name="email" type="email" required autocomplete="email" maxlength="254"></label><label>Password<input class="inp" name="password" type="password" required minlength="8" autocomplete="'+(register?'new-password':'current-password')+'"></label><div id="customer-auth-message" role="status" style="margin:12px 0"></div><button class="btn btn-p btn-block" type="submit">'+(register?'Create account':'Sign in')+'</button></form><button class="btn btn-g btn-block" onclick="A.toggleAuthMode()">'+(register?'Already have an account? Sign in':'New customer? Create account')+'</button><button class="btn btn-g btn-block" onclick="A.sendCustomerPasswordReset()">Forgot password / set password for existing email</button><button class="btn btn-g btn-block" onclick="A._customerReturn=null;location.hash=\'#/customer/home\'">Continue browsing</button></div></div>';
   };
   P.submitCustomerEmail=async function(form){
     if(this._authBusy)return;
@@ -62,8 +62,16 @@
       const {data,error}=this._authMode==='register'
         ?await sb.auth.signUp({email,password,options:{data:{full_name:String(f.get('full_name')||'').trim()},emailRedirectTo:base()}})
         :await sb.auth.signInWithPassword({email,password});
+      if(this._authMode==='register' && this.duplicateSignup(data,error)){
+        this._customerEmailHint=email;
+        this._authMode='login';
+        this.viewCustomerEmailLogin(byId('app'));
+        byId('customer-auth-message').textContent='Email already registered. Sign in or choose Forgot password below.';
+        this._customerEmailHint='';
+        return;
+      }
       if(error)throw error;
-      if(!data.session){message.textContent='Check your email for the confirmation link, then return to DORMEDS and sign in.';return;}
+      if(!data.session){message.textContent='Check your email for the confirmation link. Already registered? Sign in or choose Forgot password.';return;}
       const profile=await this._refreshAuthenticatedProfile();
       if(!profile||profile.role!=='customer'){
         await sb.auth.signOut();

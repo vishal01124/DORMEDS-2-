@@ -205,7 +205,7 @@
       if(!root)return;
       const {data,error}=await window.supabase.from('physio_bookings')
         .select('id,booking_code,centre_name,centre_phone,centre_address,therapy,visit_type,patient_name,appointment_date,slot_start,slot_end,charge,payment_method,payment_status,status,created_at')
-        .order('created_at',{ascending:false});
+        .eq('customer_id',this.user.id).order('created_at',{ascending:false});
       if(error){root.textContent=error.message;return;}
       root.innerHTML=(data||[]).map(b=>`
         <div class="card" style="padding:var(--s-4);margin:var(--s-3) 0">
@@ -224,6 +224,7 @@
       this._physioNotifyChannel=window.supabase.channel('physio-notifications-'+this.user.id)
         .on('postgres_changes',{event:'INSERT',schema:'public',table:'user_notifications',filter:'user_id=eq.'+this.user.id},payload=>{
           const n=payload.new||{};
+          if(this.isCentreNotice?.(n))return;
           this.toast(n.title+': '+n.body,'info');
           const panel=document.getElementById('care-notifications');if(panel)this.loadCareNotifications?.(panel.parentElement);
           if(document.getElementById('my-physio-bookings'))this.loadCustomerPhysioBookings();

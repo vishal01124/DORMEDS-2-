@@ -25,11 +25,52 @@ P.chooseCareCentre=function(kind,id){
  this._bookingChoice={kind,centre:c,visit:kind==='physio'?this._dmCareVisit:this._dmCareLabVisit};this._bookingDraft=null;
  location.hash=path(kind)+'/therapy';
 };
+const labTotals=x=>{
+ const tests=x.tests||[];
+ const cents=n=>Math.round(Number(n)*100);
+ const subtotal=tests.reduce((n,s)=>n+cents(s.charge),0);
+ const fee=x.visit==='home'?tests.reduce((n,s)=>Math.max(n,cents(s.home_collection_fee)),0):0;
+ return {subtotal:subtotal/100,fee:fee/100,total:(subtotal+fee)/100};
+};
+const labSummary=x=>{
+ const {subtotal,fee,total}=labTotals(x);
+ return '<p>'+x.tests.length+' selected · Tests '+money(subtotal)+(x.visit==='home'?' · Collection '+money(fee):'')+'</p><strong>Total '+money(total)+'</strong>';
+};
+P.toggleLabTest=function(i,checked){
+ const x=this._bookingChoice,s=x?.centre.servicesList[i];
+ if(x?.kind!=='lab'||!s||amount(s,'lab',x.visit)==null)return;
+ const ids=new Set((x.tests||[]).map(t=>t.id));
+ if(checked)ids.add(s.id);else ids.delete(s.id);
+ x.tests=x.centre.servicesList.filter(t=>ids.has(t.id));
+ x.service=null;this._bookingDraft=null;
+ document.getElementById('lab-total').innerHTML=labSummary(x);
+ document.getElementById('lab-next').disabled=!x.tests.length;
+};
+P.continueLabTests=function(){
+ const x=this._bookingChoice;
+ if(x?.kind!=='lab'||!x.tests?.length)return error(this,'Select at least one test.');
+ x.service={id:x.tests[0].id,service_name:x.tests.map(t=>t.service_name).join(', ')};
+ x.charge=labTotals(x).total;
+ location.hash=path('lab')+'/details';
+};
 P.cCareStage=function(k,stage){
  const x=this._bookingChoice;
  if(!x||x.kind!==k||stage==='details'&&!x.service)return '<div class="c-home"><h2>Choose a centre and service first</h2><button class="btn btn-p" onclick="location.hash=\''+path(k)+'\'">Find centres</button></div>';
  const c=x.centre;
  const top='<div class="c-home"><button class="btn btn-g btn-sm" onclick="location.hash=\''+path(k)+(stage==='details'?'/therapy':'')+'\'">← Back</button><h2 style="margin:12px 0">'+esc(c.name)+'</h2><p>'+esc(c.address)+' · '+esc(c.phone||'Contact unavailable')+'</p><p>'+visit(k,x.visit)+'</p>';
+ if(stage==='therapy'&&k==='lab'){
+  x.tests=x.tests||[];
+  return top+'<h3 style="margin:14px 0">Choose one or more tests</h3>'+
+   (x.visit==='home'?'<p>One home collection fee applies, using the highest selected fee.</p>':'')+
+   '<div class="dm-care-grid">'+c.servicesList.map((s,i)=>{
+    const available=amount(s,k,x.visit)!=null;
+    return '<label class="dm-care-card" style="display:block;cursor:pointer"><input type="checkbox" '+
+     (available?'':'disabled ')+(x.tests.some(t=>t.id===s.id)?'checked ':'')+
+     'onchange="A.toggleLabTest('+i+',this.checked)"> <strong>'+esc(s.service_name)+'</strong><p>'+
+     (available?money(s.charge)+(x.visit==='home'?' · Collection '+money(s.home_collection_fee)+' · Single-test total '+money(amount(s,k,x.visit)):''):'Visit price not published')+'</p></label>';
+   }).join('')+'</div><div class="dm-care-card"><div id="lab-total" aria-live="polite">'+labSummary(x)+
+   '</div><button id="lab-next" class="btn btn-p btn-block" '+(x.tests.length?'':'disabled')+' onclick="A.continueLabTests()">Continue to patient details</button></div></div>';
+ }
  if(stage==='therapy')return top+'<h3 style="margin:14px 0">Choose '+(k==='physio'?'therapy':'test')+'</h3><div class="dm-care-grid">'+c.servicesList.map((s,i)=>{const n=amount(s,k,x.visit);return '<button class="dm-care-card" style="text-align:left" '+(n===null?'disabled':'')+' onclick="A.choosePublishedService('+i+')"><strong>'+esc(s.service_name)+'</strong><p>'+ (n===null?'Visit price not published':money(n))+'</p></button>';}).join('')+'</div></div>';
  this._bookingDraft=null;this._bookingSlot=null;this._bookingSlots=[];
  const field=(label,id,type='text',extra='')=>'<div class="inp-grp"><label for="'+id+'">'+label+'</label><input class="inp" id="'+id+'" type="'+type+'" '+extra+'/></div>';
@@ -57,14 +98,17 @@ P.reviewCareBooking=function(){
  const payload={p_centre_id:x.centre.id,p_patient_name:name,p_patient_phone:'+91'+phone,p_home_address:x.visit==='home'?address+', PIN '+pin:null,p_landmark:x.visit==='home'?landmark||null:null,p_appointment_date:d,p_slot_start:s.slot_start,p_slot_end:s.slot_end};
  if(x.kind==='physio')Object.assign(payload,{p_therapy:x.service.service_name,p_visit_type:x.visit,p_patient_age:age,p_medical_condition:condition,p_patient_notes:notes||null,p_payment_method:x.visit==='home'?'pay_at_home':'pay_at_centre'});
  else Object.assign(payload,{p_test_name:x.service.service_name,p_collection_method:x.visit});
- this._bookingDraft={payload:Object.freeze(payload),kind:x.kind,serviceId:x.service.id,charge:x.charge,summary:[['Patient',name+' · '+phone],['Centre',x.centre.name],['Service',x.service.service_name],['Visit',visit(x.kind,x.visit)],['Address',payload.p_home_address||x.centre.address],['Landmark',landmark||'—'],['Appointment',d+' · '+s.slot_start.slice(0,5)+'–'+s.slot_end.slice(0,5)],['Charges',money(x.charge)],['Payment',pay(x.visit)+' · Pending']]};
+ this._bookingDraft={payload:Object.freeze(payload),kind:x.kind,testIds:x.tests?.map(t=>t.id),serviceId:x.service.id,charge:x.charge,summary:[['Patient',name+' · '+phone],['Centre',x.centre.name],...(x.tests?.length?[...x.tests.map(t=>['Test',t.service_name+' · '+money(t.charge)]),...(x.visit==='home'?[['Collection fee',money(labTotals(x).fee)]]:[])]:[['Service',x.service.service_name]]),['Visit',visit(x.kind,x.visit)],['Address',payload.p_home_address||x.centre.address],['Landmark',landmark||'—'],['Appointment',d+' · '+s.slot_start.slice(0,5)+'–'+s.slot_end.slice(0,5)],['Charges',money(x.charge)],['Payment',pay(x.visit)+' · Pending']]};
  const el=document.getElementById('care-review');el.innerHTML='<h3>Booking summary</h3>'+this._bookingDraft.summary.map(r=>'<p><strong>'+esc(r[0])+':</strong> '+esc(r[1])+'</p>').join('')+'<p>Booking ID will be generated after successful submission.</p><button id="care-confirm" class="btn btn-p btn-block" onclick="A.submitReviewedBooking()">Confirm booking</button>';el.scrollIntoView({block:'nearest'});
 };
 P.submitReviewedBooking=async function(){
  const draft=this._bookingDraft,btn=document.getElementById('care-confirm'),root=document.getElementById('care-review');if(!draft||this._bookingBusy||!btn)return;
  this._bookingBusy=true;btn.disabled=true;btn.textContent='Submitting…';
  try{
- const {data,error:e}=await window.supabase.rpc('confirm_care_booking',{p_kind:draft.kind,p_service_id:draft.serviceId,p_expected_charge:draft.charge,p_payload:draft.payload});
+ const {data,error:e}=draft.kind==='lab'&&draft.testIds?.length>1
+ ?await window.supabase.rpc('confirm_lab_tests',{p_service_ids:draft.testIds,p_expected_charge:draft.charge,p_payload:draft.payload})
+ :await window.supabase.rpc('confirm_care_booking',{p_kind:draft.kind,p_service_id:draft.serviceId,p_expected_charge:draft.charge,p_payload:draft.payload});
+ if(e?.code==='PGRST202'&&draft.testIds?.length>1)throw new Error('Multi-test booking is not enabled yet. Choose a single test or contact DORMEDS.');
  if(e||!data?.booking_code)throw e||new Error('No booking confirmation returned. Check booking history before retrying.');
  if(document.getElementById('care-review')!==root)return;
  document.querySelector('.c-home').innerHTML='<div class="dm-care-card"><h2>Booking request submitted</h2><p>Booking ID: <strong>'+esc(data.booking_code)+'</strong></p><p>Status: Pending Confirmation</p>'+draft.summary.map(r=>'<p>'+esc(r[0])+': '+esc(r[0]==='Charges'?money(data.charge??data.total_charge):r[1])+'</p>').join('')+'<button class="btn btn-p" onclick="location.hash=\'#/customer/'+(draft.kind==='physio'?'physio-bookings':'lab-bookings')+'\'">View My Bookings</button></div>';
@@ -76,13 +120,15 @@ P.cancelCareBooking=async function(kind,id){
  const {error:e}=await window.supabase.rpc('cancel_care_booking',{p_kind:kind,p_booking_id:id});if(e)return error(this,e.message);
  this.toast('Booking cancelled.','success');if(kind==='lab')await this.loadCareCustomerBookings('lab');else await this.loadCustomerPhysioBookings();
 };
+P.isCentreNotice=n=>/^New (lab booking|physiotherapy) request$/i.test(n.title)||/^Patient cancelled booking /i.test(n.body);
 P.loadCareNotifications=async function(host){
  if(!host||!this.user?.id)return;
  const uid=this.user.id,el=host.querySelector('#care-notifications')||document.createElement('section');el.id='care-notifications';el.className='dm-care-card';if(!el.isConnected)host.prepend(el);
  let query=window.supabase.from('user_notifications').select('id,title,body,read_at,created_at').eq('user_id',uid);
  if(host.id==='my-physio-bookings')query=query.or('title.ilike.%physiotherapy%,body.ilike.%PHY-%');
  if(host.id==='my-lab-bookings')query=query.or('title.ilike.%lab%,body.ilike.%LAB-%');
- const {data,error:e}=await query.order('created_at',{ascending:false}).limit(50);
+ const {data:rows,error:e}=await query.order('created_at',{ascending:false}).limit(50);
+ const data=(rows||[]).filter(n=>this.isCentreNotice(n)===(window.DORMEDS_STAFF_PORTAL===true));
  if(!el.isConnected||this.user?.id!==uid)return;
  el.innerHTML='<h3>Notifications ('+(data||[]).filter(n=>!n.read_at).length+' unread)</h3><button class="btn btn-g btn-sm" onclick="A.loadCareNotifications(document.getElementById(\'care-notifications\').parentElement)">Refresh</button>'+(e?'<p>'+esc(e.message)+'</p>':(data||[]).map(n=>'<article style="margin:8px 0"><strong>'+esc(n.title)+'</strong><p>'+esc(n.body)+'</p><small>'+esc(new Date(n.created_at).toLocaleString())+'</small> '+(!n.read_at?'<button class="btn btn-g btn-sm" onclick="A.readCareNotification(\''+esc(n.id)+'\')">Mark as read</button>':'Read')+'</article>').join('')||'<p>No notifications yet.</p>');
 };

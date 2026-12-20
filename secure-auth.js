@@ -12,6 +12,12 @@
     _authMode: 'login',
     _authBusy: false,
 
+    duplicateSignup(data,error) {
+      return ['email_exists','user_already_exists'].includes(error?.code)
+        || /already (?:been )?registered|email already exists/i.test(error?.message||'')
+        || (!error && !data?.session && data?.user?.identities?.length===0);
+    },
+
     async init() {
       localStorage.removeItem('dmed_user');
       localStorage.removeItem('dmed_role');
@@ -71,9 +77,12 @@
           this._staffAccessIssue='Could not verify your sign-in. Check your connection and retry, or sign in again.';
         this.user = null; this.role = null; this.adminRole = null; return null; }
       this._verifiedStaffId=user.id;
-      const { data: profile, error } = await sb.from('user_profiles')
+      const { data: storedProfile, error } = await sb.from('user_profiles')
         .select('user_id,full_name,phone,contact_phone,role,admin_role,centre_id,status')
         .eq('user_id', user.id).maybeSingle();
+      // Personal UI projection only. The database still enforces centre assignment.
+      const profile=window.DORMEDS_STAFF_PORTAL!==true && storedProfile?.role==='service_centre'
+        ? {...storedProfile,role:'customer',centre_id:null,admin_role:null} : storedProfile;
       if (error || !profile || profile.status !== 'active') {
         this._staffAccessIssue=error?'Unable to read your staff profile. Please retry.':!profile?'Your profile is not available yet. Ask Super Admin to verify your account.':'Your staff access is pending or disabled. Contact Super Admin.';
         this.user = null; this.role = null; this.adminRole = null;
@@ -150,7 +159,6 @@
         if(staffSite&&existing){let intent=this._centreOnboardingHint;try{intent=intent||window.sessionStorage?.getItem('dm_centre_registration_intent')==='1';window.sessionStorage?.removeItem('dm_centre_registration_intent');}catch{}if(intent&&existing.role==='customer'){location.hash='#/centre-register';return;}}
         if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
         if (!existing) { location.hash='#/customer/home'; return; }
-        if(!staffSite&&existing.role==='customer'&&this._centreOnboardingHint){this.openStaffPortal('#/centre-register');return;}
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
         return;
       }
