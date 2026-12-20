@@ -90,9 +90,9 @@ drop policy if exists "customers review completed care" on public.service_centre
 create policy "customers review completed care" on public.service_centre_reviews
 for insert to authenticated with check (
   customer_id=auth.uid() and (
-    (booking_type='physio' and exists(select 1 from public.physio_bookings b where b.id=booking_id and b.customer_id=auth.uid() and b.centre_id=centre_id and b.status='completed'))
+    (booking_type='physio' and exists(select 1 from public.physio_bookings b where b.id=service_centre_reviews.booking_id and b.customer_id=auth.uid() and b.centre_id=service_centre_reviews.centre_id and b.status='completed'))
     or
-    (booking_type='lab' and exists(select 1 from public.lab_bookings b where b.id=booking_id and b.customer_id=auth.uid() and b.centre_id=centre_id and b.status='completed'))
+    (booking_type='lab' and exists(select 1 from public.lab_bookings b where b.id=service_centre_reviews.booking_id and b.customer_id=auth.uid() and b.centre_id=service_centre_reviews.centre_id and b.status='completed'))
   )
 );
 
@@ -115,7 +115,7 @@ for all to authenticated using (
   exists(select 1 from public.service_centres c where c.id=centre_id and c.auth_user_id=auth.uid())
 ) with check (
   exists(select 1 from public.service_centres c where c.id=centre_id and c.auth_user_id=auth.uid())
-  and exists(select 1 from public.physio_bookings b where b.id=booking_id and b.centre_id=centre_id and b.customer_id=patient_id and b.status in ('accepted','completed'))
+  and exists(select 1 from public.physio_bookings b where b.id=physio_treatment_plans.booking_id and b.centre_id=physio_treatment_plans.centre_id and b.customer_id=physio_treatment_plans.patient_id and b.status in ('accepted','completed'))
 );
 
 grant select on public.service_centre_reviews,public.lab_bookings,public.physio_treatment_plans to authenticated;
@@ -163,6 +163,7 @@ begin
  if not found then raise exception 'This laboratory time slot is not available'; end if;
  select count(*) into v_count from public.lab_bookings where centre_id=p_centre_id and appointment_date=p_appointment_date and slot_start=p_slot_start and slot_end=p_slot_end and status in ('pending_confirmation','accepted');
  if v_count>=v_slot.capacity then raise exception 'This time slot is full. Choose another slot'; end if;
+ if exists(select 1 from public.lab_bookings where customer_id=auth.uid() and centre_id=p_centre_id and test_name=trim(p_test_name) and appointment_date=p_appointment_date and slot_start=p_slot_start and slot_end=p_slot_end and status in ('pending_confirmation','accepted')) then raise exception 'You already have this lab request for the selected slot'; end if;
  insert into public.lab_bookings(customer_id,centre_id,test_name,centre_name,centre_address,patient_name,patient_phone,collection_method,home_address,landmark,appointment_date,slot_start,slot_end,test_price,collection_fee,total_charge)
  values(auth.uid(),p_centre_id,trim(p_test_name),v_centre.name,v_centre.address,trim(p_patient_name),trim(p_patient_phone),p_collection_method,
  nullif(trim(coalesce(p_home_address,'')),''),nullif(trim(coalesce(p_landmark,'')),''),p_appointment_date,p_slot_start,p_slot_end,
