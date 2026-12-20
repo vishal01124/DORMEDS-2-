@@ -51,13 +51,13 @@ jobs:
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.0.0
 
       - name: Link to the existing DORMEDS Supabase project
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase link --project-ref qnykfkkppeolnmahwtfz --password "$SUPABASE_DB_PASSWORD"
+        run: supabase link --project-ref qnykfkkppeolnmahwtfz
 
       - name: Preview pending migrations without applying them
         env:
