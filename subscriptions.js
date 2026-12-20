@@ -151,7 +151,7 @@ Object.assign(DormedsApp.prototype, {
 
   // Subscription banner for home screen
   getSubBanner() {
-    const { active, plan, daysLeft } = this.db.checkSubscription(this.user?.id);
+    const { active, plan, daysLeft } = this._guestBrowsing?{active:false}:this.db.checkSubscription(this.user?.id);
     if (!active) return `
       <div class="sub-banner" onclick="location.hash='#/customer/subscription'" style="background:linear-gradient(135deg,var(--primary),#8B5CF6);border-radius:var(--r-xl);padding:var(--s-4) var(--s-5);margin-bottom:var(--s-5);cursor:pointer;display:flex;align-items:center;gap:var(--s-4)">
         <div style="font-size:32px">💎</div>

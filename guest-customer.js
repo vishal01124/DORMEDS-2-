@@ -7,11 +7,46 @@
   const base=()=>location.origin+location.pathname;
   const go=P.go;
   P.go=function(role){if(role==='customer')location.hash='#/customer/home';else go.apply(this,arguments);};
+  // Reuse the original responsive customer shell and all public catalogue views.
   P.viewGuestCustomer=function(app,view,param){
-    let query='';try{query=decodeURIComponent(param||'');}catch{}
-    if(view==='product'){query=this.db.getOne('medicines',query)?.name||'';}
-    app.innerHTML='<div class="m-head"><div style="display:flex;align-items:center;gap:10px"><img src="assets/icon.png" alt="" class="hdr-logo-img"><strong>DORMEDS</strong></div><button class="btn btn-g btn-sm" onclick="location.hash=\'#/login/customer\'">Sign in</button></div><main class="mob-content page" style="max-width:1000px;margin:0 auto;padding:16px"><h2>Find healthcare near you</h2><p style="margin:8px 0 16px;color:var(--text-secondary)">Browse without an account. Sign in to book appointments or access private records.</p>'+this.partnerFinder(query)+'<h3 style="margin:18px 0 10px">Healthcare services</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"><button class="card btn" style="padding:20px;display:grid;gap:8px;justify-items:start" onclick="location.hash=\'#/customer/bptbook\'"><span style="font-size:24px">🧘</span>Physiotherapy <small>Home / clinic visit</small></button><button class="card btn" style="padding:20px;display:grid;gap:8px;justify-items:start" onclick="location.hash=\'#/customer/labbook\'"><span style="font-size:24px">🧪</span>Laboratory <small>Home / lab visit</small></button></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px"><button class="btn btn-p" onclick="location.hash=\'#/customer/orders\'">My bookings & orders</button><button class="btn btn-g" onclick="location.hash=\'#/customer/profile\'">My account</button><button class="btn btn-g" onclick="location.hash=\'#/portals\'">Staff / Super Admin</button></div></main>';
-    this.findPartnerPharmacies();
+    this._guestCart=this._guestCart||[];
+    this.cart=this._guestCart;
+    this.viewCustomer(app,view,param);
+  };
+  const add=P.addCart, remove=P.rmCart, quantity=P.updQty, save=P.saveItem, checkout=P.validateAndCheckout, logout=P.logout;
+  P.addCart=function(id){
+    if(!this._guestBrowsing)return add.apply(this,arguments);
+    const m=this.db.getOne('medicines',id);if(!m)return;
+    const cart=this._guestCart=this._guestCart||[];
+    const row=cart.find(c=>c.mid===id);
+    if(row)row.qty=Math.min(99,row.qty+1);
+    else cart.push({mid:id,name:m.name,price:m.price,mrp:m.mrp,icon:m.icon,qty:1,rx:m.rx});
+    this.cart=cart;this.toast('Added to sample cart');this.route();
+  };
+  P.rmCart=function(id){
+    if(!this._guestBrowsing)return remove.apply(this,arguments);
+    this.cart=this._guestCart=(this._guestCart||[]).filter(c=>c.mid!==id);this.route();
+  };
+  P.updQty=function(id,d){
+    if(!this._guestBrowsing)return quantity.apply(this,arguments);
+    const c=(this._guestCart||[]).find(x=>x.mid===id);if(!c)return;
+    c.qty=Math.min(99,c.qty+d);if(c.qty<=0){this.rmCart(id);return;}this.route();
+  };
+  P.saveItem=function(){if(this._guestBrowsing){location.hash='#/customer/profile';return;}return save.apply(this,arguments);};
+  P.validateAndCheckout=function(){if(this._guestBrowsing){location.hash='#/customer/checkout';return;}return checkout.apply(this,arguments);};
+  P.logout=function(){this._guestCart=[];this.cart=[];return logout.apply(this,arguments);};
+  // Staff portal is a separate entry point, with the same Supabase session and approved roles.
+  P.openStaffPortal=function(hash='#/portals'){
+    const url=new URL('staff.html',location.href);url.hash=hash;location.assign(url.href);
+  };
+  P.openCustomerPortal=function(){
+    const url=new URL('index.html',location.href);url.hash='#/customer/home';location.assign(url.href);
+  };
+  P.viewStaffLanding=function(app,profile){
+    app.innerHTML='<div class="landing"><div class="land-content anim-up"><div class="land-logo"><img src="assets/logo.png" class="logo-img" alt="DORMEDS"></div><h1>DORMEDS <span class="hl">Staff Portal</span></h1><p class="land-sub">For approved pharmacy, delivery, centre and administrative staff only.</p>'+ (profile?.role==='customer'?'<p class="card" style="padding:12px">This Google account is not approved for a staff role yet. Contact Super Admin or sign out to choose another account.</p><button class="btn btn-g btn-block" onclick="A.staffPortalSignOut()">Sign out</button>':'')+'<div class="roles">'+[['pharmacy','🏪','Pharmacy'],['delivery','🚴','Delivery Partner'],['service-centre','🏥','Centre Admin'],['admin','⚙️','Staff Admin']].map(([role,icon,label])=>'<div class="role-c" onclick="location.hash=\'#/login/'+role+'\'"><span class="rc-icon">'+icon+'</span><h3>'+label+'</h3><p>Google sign in</p></div>').join('')+'<div class="role-c" onclick="location.hash=\'#/super-admin\'"><span class="rc-icon">🔐</span><h3>Super Admin</h3><p>Owner login</p></div></div><button class="btn btn-g btn-block" onclick="A.openCustomerPortal()">Customer website</button></div></div>';
+  };
+  P.staffPortalSignOut=async function(){
+    await window.supabase.auth.signOut();this.user=null;this.role=null;location.hash='#/portals';this.route();
   };
   P.viewCustomerEmailLogin=function(app){
     const register=this._authMode==='register';
@@ -35,6 +70,7 @@
         this.toast('Use the appropriate approved staff portal for staff accounts.','error');return;
       }
       if(this._partnerGps?.user==='guest')this._partnerGps.user=this.user.id;
+      if(this._guestCart?.length){this.cart=this._guestCart.slice();this._guestCart=[];}
       this._authMode='login';
       const target=this._customerReturn;this._customerReturn=null;
       location.hash=target&&/^#\/customer\//.test(target)?target:'#/customer/home';

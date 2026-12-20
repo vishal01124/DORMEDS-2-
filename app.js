@@ -143,6 +143,8 @@ class DormedsApp {
     };
     const content = (views[v] || views.home)();
     const cc = this.cart.length;
+    const guest=Boolean(this._guestBrowsing&&!this.user);
+    const unread=guest?0:this.db.unreadCount(this.user?.id);
  const isInner = ['product','checkout','tracking','bptbook','labbook','service-select','physio-bookings','exercises','loyalty','reminders','health','support'].includes(v);
     const innerTitles = {product:'Product Detail',checkout:'Checkout',tracking:'Order Tracking',bptbook:'Book BPT Session',labbook:'Book Lab Test',exercises:'Exercise Library',loyalty:'DORM Coins',reminders:'Reminders',health:'Health Profile',support:'Customer Support'};
     const navItems = [
@@ -184,8 +186,8 @@ class DormedsApp {
                 onclick="location.hash='#/customer/cart'">
                 <span class="cwn-icon">🛒</span>Cart (${cc}) · ₹${this.cartTotal()}
               </div>`:''}
-            <div class="cwn-item" style="color:var(--error)" onclick="A.logout()">
-              <span class="cwn-icon">🚪</span>Logout
+            <div class="cwn-item" style="color:var(--primary)" onclick="${guest?"location.hash=\'#/login/customer\'":"A.logout()"}">
+              <span class="cwn-icon">${guest?'🔐':'🚪'}</span>${guest?'Sign in':'Logout'}
             </div>
           </aside>
           <div class="customer-web-main">
@@ -196,7 +198,7 @@ class DormedsApp {
                     <span style="font-weight:700;font-size:var(--text-base);color:var(--text-secondary)">${[...navItems,...desktopExtra].find(i=>i.id===v)?.l||'Home'}</span>
                   </div>
                   <div style="display:flex;gap:var(--s-2)">
-                    <button class="hdr-btn" style="position:relative" onclick="A.showNotificationPanel()" id="notif-btn-desk">🔔<span class="dot-badge notif-badge-live" style="display:${this.db.unreadCount(this.user?.id)>0?'flex':'none'}">${this.db.unreadCount(this.user?.id)}</span></button>
+                    <button class="hdr-btn" style="position:relative" onclick="${guest?"location.hash=\'#/customer/profile\'":"A.showNotificationPanel()"}" id="notif-btn-desk">🔔<span class="dot-badge notif-badge-live" style="display:${unread>0?'flex':'none'}">${unread}</span></button>
                     <button class="hdr-btn" onclick="location.hash='#/customer/cart'" style="position:relative">🛒${cc>0?`<span class="dot-badge">${cc}</span>`:''}</button>
                   </div>
                 </div>`}
@@ -216,7 +218,7 @@ class DormedsApp {
             <span style="font-weight:900;font-size:var(--text-base)">DORMEDS</span>
           </div>
           <div style="display:flex;gap:var(--s-2)">
-            <button class="hdr-btn" style="position:relative" onclick="A.showNotificationPanel()" id="notif-btn-mob">🔔<span class="dot-badge notif-badge-live" style="display:${this.db.unreadCount(this.user?.id)>0?'flex':'none'}">${this.db.unreadCount(this.user?.id)}</span></button>
+            <button class="hdr-btn" style="position:relative" onclick="${guest?"location.hash=\'#/customer/profile\'":"A.showNotificationPanel()"}" id="notif-btn-mob">🔔<span class="dot-badge notif-badge-live" style="display:${unread>0?'flex':'none'}">${unread}</span></button>
             <button class="hdr-btn" onclick="location.hash='#/customer/cart'" style="position:relative">🛒${cc>0?`<span class="dot-badge">${cc}</span>`:''}</button>
           </div>
         </div>`}
@@ -232,12 +234,13 @@ class DormedsApp {
     const cats = this.db.get('categories');
     const meds = this.db.get('medicines');
     const pop = meds.filter(m => m.rat >= 4.4 && m.stock > 0).slice(0, 6);
-    const lastOrd = this.db.get('orders').find(o => o.uid === this.user?.id && o.status === 'delivered');
+    const lastOrd = this._guestBrowsing?null:this.db.get('orders').find(o => o.uid === this.user?.id && o.status === 'delivered');
     const hr = new Date().getHours();
     const greet = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
     return `<div class="c-home">
-      <div class="greet" style="margin-bottom:var(--s-4)"><p class="g-sub">Good ${greet} 👋</p><h2>Hi, <span>${this.user?.name||'User'}</span></h2></div>
+      <div class="greet" style="margin-bottom:var(--s-4)"><p class="g-sub">Good ${greet} 👋</p><h2>Hi, <span>${this.user?.name||'Guest'}</span></h2></div>
       ${this.getSubBanner()}
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">Demo catalogue: offers, prices and catalogue stock are sample data. Check the nearby pharmacy finder for live partner stock.</p>
       <div class="search" style="margin-bottom:var(--s-5)"><span class="s-icon">🔍</span>
         <input type="text" placeholder="Search medicines, symptoms..." id="homeSearch" oninput="A.autoComplete(this)" onkeydown="if(event.key==='Enter')location.hash='#/customer/search/'+encodeURIComponent(this.value)" onfocus="A.showRecent()" />
         <div id="searchDrop" class="search-dropdown" style="display:none"></div>
@@ -288,6 +291,7 @@ class DormedsApp {
     this.searchTimeout = setTimeout(() => {
       const q = inp.value;
       const drop = document.getElementById('searchDrop');
+      if (!drop) return;
       if (!q || q.length < 1) { drop.style.display = 'none'; return; }
       const sugg = this.db.autocomplete(q);
       if (sugg.length === 0) { drop.style.display = 'none'; return; }
@@ -297,6 +301,7 @@ class DormedsApp {
   }
 
   showRecent() {
+    if(this._guestBrowsing)return;
     const hist = this.db.get('searchHistory');
     const drop = document.getElementById('searchDrop');
     if (!drop || hist.length === 0) return;
@@ -309,23 +314,24 @@ class DormedsApp {
 
   // ---- Search ----
   cSearch(q) {
-    const meds = q ? this.db.search(decodeURIComponent(q)) : this.db.get('medicines');
+    let dq='';try{dq=decodeURIComponent(q||'');}catch{}
+    const escape=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const meds = dq ? this.db.search(dq) : this.db.get('medicines');
     const cats = this.db.get('categories');
-    const title = q ? `Results for "${decodeURIComponent(q)}"` : 'All Medicines';
-    if (q) {
+    const title = dq ? `Results for "${escape(dq)}"` : 'All Medicines';
+    if (dq && !this._guestBrowsing) {
       const hist = this.db.get('searchHistory');
-      const dq = decodeURIComponent(q);
       if (!hist.includes(dq)) { hist.unshift(dq); this.db.set('searchHistory', hist.slice(0, 10)); }
     }
     return `<div class="c-home">
       <div class="search" style="margin-bottom:var(--s-4)"><span class="s-icon">🔍</span>
-        <input type="text" placeholder="Search medicines, symptoms..." value="${q?decodeURIComponent(q):''}" id="searchInp"
+        <input type="text" placeholder="Search medicines, symptoms..." value="${escape(dq)}" id="searchInp"
           oninput="A.autoComplete(this)" onkeydown="if(event.key==='Enter')location.hash='#/customer/search/'+encodeURIComponent(this.value)"/>
         <div id="searchDrop" class="search-dropdown" style="display:none"></div>
       </div>
       <div style="display:flex;gap:var(--s-2);overflow-x:auto;padding:2px;margin-bottom:var(--s-4)">
         <span class="tab ${!q?'on':''}" onclick="location.hash='#/customer/search'">All</span>
-        ${cats.map(c=>`<span class="tab ${q&&decodeURIComponent(q)===c.name?'on':''}" onclick="location.hash='#/customer/search/${encodeURIComponent(c.name)}'">${c.icon} ${c.name}</span>`).join('')}
+        ${cats.map(c=>`<span class="tab ${dq===c.name?'on':''}" onclick="location.hash='#/customer/search/${encodeURIComponent(c.name)}'">${c.icon} ${c.name}</span>`).join('')}
       </div>
       <div class="sec-h"><h3>${title}</h3><span style="font-size:var(--text-sm);color:var(--text-muted)">${meds.length} items</span></div>
       ${meds.length?`<div class="med-grid">${meds.map(m=>this.medCard(m)).join('')}</div>`
@@ -407,7 +413,7 @@ class DormedsApp {
     const del = sub >= 300 ? 0 : 25;
     const saved = this.cart.reduce((s,c)=>(c.mrp-c.price)*c.qty+s,0);
     const needsRx = this.cart.some(c=>c.rx);
-    const coinDisc = parseInt(localStorage.getItem('dmed_coin_discount') || '0');
+    const coinDisc = this._guestBrowsing?0:parseInt(localStorage.getItem('dmed_coin_discount') || '0');
     // Drug interaction check
     const medIds = this.cart.map(c => c.mid);
     const interactions = this.db.checkInteractions(medIds);

@@ -66,6 +66,10 @@
       const hash = location.hash || '#/';
       const app = document.getElementById('app');
       this._guestBrowsing=false;
+      const staffSite=window.DORMEDS_STAFF_PORTAL===true;
+      const staffHash=/^#\/(?:super-admin|owner-login|portals|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
+      if(!staffSite&&staffHash){this.openStaffPortal(hash);return;}
+      if(staffSite&&/^#\/(?:customer|login\/customer|reset-password)(?:\/|$)/.test(hash)){this.openCustomerPortal();return;}
       if (hash.startsWith('#/super-admin')) {
         const [,, view] = hash.split('/');
         await this.routeSuperAdmin(app, view || 'dashboard');
@@ -78,6 +82,7 @@
       if (!role) {
         const existing = await this._refreshAuthenticatedProfile();
         if (location.hash && location.hash !== hash) return;
+        if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
         if (!existing) { location.hash='#/customer/home'; return; }
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
         return;
@@ -89,10 +94,10 @@
         else{this.toast('Open a valid customer password reset link.','error');location.hash='#/login/customer';}
         return;
       }
-      if (role === 'portals') { this.viewLanding(app); return; }
+      if (role === 'portals') { const existing=await this._refreshAuthenticatedProfile();if(location.hash===hash)this.viewStaffLanding(app,existing);return; }
       if (role === 'login') {
         const profile = await this._refreshAuthenticatedProfile();
-        if (profile && location.hash === hash) { location.hash='#/'; return; }
+        if (profile && location.hash === hash) { if(staffSite&&profile.role==='customer')this.viewStaffLanding(app,profile);else location.hash='#/'; return; }
         if (location.hash === hash) this.viewLogin(app, view);
         return;
       }
@@ -104,7 +109,7 @@
         if(role==='customer') {
           this._guestBrowsing=true;
           if(!this.ensurePartnerGps(app))return;
-          if(['home','search','product','services'].includes(view)) {
+          if(['home','search','product','services','cart'].includes(view)) {
             this.viewGuestCustomer(app,view,param);return;
           }
           this._customerReturn=hash;
@@ -114,6 +119,7 @@
         location.hash=['pharmacy','delivery','admin','service-centre'].includes(staffRole)?'#/login/'+staffRole:'#/portals';return;
       }
 
+      if(staffSite&&profile.role==='customer'){this.viewStaffLanding(app,profile);return;}
       if (role.startsWith('admin-')) {
         const requested = role.slice(6);
         if (profile.role !== 'admin' || profile.admin_role !== requested) {
@@ -259,7 +265,7 @@
       localStorage.removeItem('dmed_user');localStorage.removeItem('dmed_role');localStorage.removeItem('dmed_admin_role');
       this.user = null; this.role = null; this.adminRole = null;
       this._authMode = 'login';
-      location.hash = staff?'#/portals':'#/';
+      location.hash = (window.DORMEDS_STAFF_PORTAL||staff)?'#/portals':'#/';
     }
   });
 })();

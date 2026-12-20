@@ -7,9 +7,9 @@ Object.assign(DormedsApp.prototype, {
 
   // ===== SERVICES HUB =====
   cServices() {
-    const { active, plan } = this.db.checkSubscription(this.user?.id);
-    const bptBookings = this.db.get('bpt_bookings').filter(b => b.userId === this.user?.id);
-    const labBookings = this.db.get('lab_bookings').filter(b => b.userId === this.user?.id);
+    const { active, plan } = this._guestBrowsing?{active:false,plan:null}:this.db.checkSubscription(this.user?.id);
+    const bptBookings = this._guestBrowsing?[]:this.db.get('bpt_bookings').filter(b => b.userId === this.user?.id);
+    const labBookings = this._guestBrowsing?[]:this.db.get('lab_bookings').filter(b => b.userId === this.user?.id);
 
     return `<div class="c-home">
       <div style="margin-bottom:var(--s-5)">
