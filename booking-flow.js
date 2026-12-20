@@ -83,12 +83,14 @@ P.loadCareNotifications=async function(host){
 P.readCareNotification=async function(id){const {error:e}=await window.supabase.rpc('dormeds_mark_notification_read',{p_id:id});if(e)return error(this,e.message);this.loadCareNotifications(document.getElementById('care-notifications')?.parentElement);};
 const centreView=P.viewServiceCentreBookings;
 P.viewServiceCentreBookings=async function(app){
- await centreView.call(this,app);const host=app.querySelector('.main-body.page');const profile=await this._refreshAuthenticatedProfile();if(!host||!profile?.centre_id)return;
+ try {
+ await centreView.call(this,app);const host=app.querySelector('.main-body.page');if(!host)return;const profile=await this._refreshAuthenticatedProfile();if(profile?.role!=='service_centre'||!profile?.centre_id)return;
  await this.loadCareNotifications(host);
  const {data:c,error:e}=await window.supabase.from('service_centres').select('id,name,address,phone,category').eq('id',profile.centre_id).single();
- if(e||!c||!host.isConnected)return;
+ if(e||!c||!host.isConnected||this.user?.id!==profile.user_id)return;
  const headline=app.querySelector('.main-head h1');if(headline)headline.textContent=c.category==='lab'?'Laboratory bookings':'Physiotherapy bookings';
  const el=document.createElement('section');el.className='dm-care-card';el.innerHTML='<h3>Centre profile</h3><div class="dm-care-form"><label>Name<input class="inp" id="care-centre-name" value="'+esc(c.name)+'"></label><label>Address<input class="inp" id="care-centre-address" value="'+esc(c.address)+'"></label><label>Contact<input class="inp" id="care-centre-phone" value="'+esc(c.phone)+'"></label></div><button class="btn btn-p" onclick="A.saveCareCentreProfile()">Save profile</button>';host.appendChild(el);
+ }catch(e){console.error('Centre dashboard failed',e?.code||e?.name||'unknown');if(location.hash.startsWith('#/service-centre')){const host=app.querySelector('.main-body.page');if(host){const msg=document.createElement('p');msg.textContent='Some centre sections could not load. Refresh to retry.';host.appendChild(msg);}else this.viewStaffStatus('Unable to open Centre Admin','Please retry. If the problem persists, ask Super Admin to verify your approval and centre assignment.',true);}}
 };
 P.saCareBookings=async function(){
  const results=await Promise.all(['physio_bookings','lab_bookings'].map(t=>window.supabase.from(t).select('*').order('created_at',{ascending:false}).limit(200)));

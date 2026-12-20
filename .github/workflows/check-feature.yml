@@ -21,3 +21,6 @@ jobs:
 
       - name: Smoke test guest route and login separation
         run: node tests/guest-smoke.cjs
+
+      - name: Smoke test centre dashboard and login recovery
+        run: node tests/centre-login-smoke.cjs

@@ -24,21 +24,31 @@
         document.getElementById('app').innerHTML = '<div class="login"><div class="login-card"><h2>Secure connection unavailable</h2><p>Please refresh after Supabase initializes.</p></div></div>';
         return;
       }
-      const { data: { session } } = await sb.auth.getSession();
-      if (session) await this._refreshAuthenticatedProfile();
+      const staffSite=window.DORMEDS_STAFF_PORTAL===true;
+      if(staffSite)this.viewStaffStatus('Signing in…','Checking your secure session and approved staff access.',false);
+      try {
+        const {data:{session},error}=await sb.auth.getSession();
+        if(error)throw error;
+        if(session)await this._refreshAuthenticatedProfile();
+      }catch(e){
+        console.error('DORMEDS session initialization failed',e?.code||e?.name||'unknown');
+        this.viewStaffStatus('Unable to verify session','Please refresh the page and try again.',true);
+        return;
+      }
       sb.auth.onAuthStateChange((event, sessionNow) => {
         if (event === 'SIGNED_OUT') {
           this.user = null; this.role = null; this.adminRole = null;
           if (!location.hash.startsWith('#/super-admin')) location.hash = '#/';
-        } else if (sessionNow && !this._authBusy && event !== 'TOKEN_REFRESHED') {
-          setTimeout(() => this._refreshAuthenticatedProfile().then(() => this.route()), 0);
+        } else if (sessionNow && !this._authBusy && !['TOKEN_REFRESHED','INITIAL_SESSION'].includes(event)) {
+          setTimeout(() => this.route(), 0);
         }
       });
-      this.showSplash();
+      if(staffSite){await this.route();}else this.showSplash();
       setTimeout(() => this._bootExtras && this._bootExtras(), 2500);
     },
 
     async _refreshAuthenticatedProfile() {
+      this._staffAccessIssue=null;
       const sb = window.supabase;
       const { data: { user }, error: userError } = await sb.auth.getUser();
       if (userError || !user) { this.user = null; this.role = null; this.adminRole = null; return null; }
@@ -46,6 +56,7 @@
         .select('user_id,full_name,phone,contact_phone,role,admin_role,centre_id,status')
         .eq('user_id', user.id).maybeSingle();
       if (error || !profile || profile.status !== 'active') {
+        this._staffAccessIssue=error?'Unable to read your staff profile. Please retry.':!profile?'Your profile is not available yet. Ask Super Admin to verify your Google account.':'Your staff access is pending or disabled. Contact Super Admin.';
         this.user = null; this.role = null; this.adminRole = null;
         return null;
       }
@@ -65,9 +76,11 @@
     async route() {
       const hash = location.hash || '#/';
       const app = document.getElementById('app');
+      try {
       this._guestBrowsing=false;
       const staffSite=window.DORMEDS_STAFF_PORTAL===true;
       const staffHash=/^#\/(?:super-admin|owner-login|portals|pharmacy|delivery|service-centre|admin(?:-[^/]+)?|login\/(?:pharmacy|delivery|service-centre|admin))(?:\/|$)/.test(hash);
+      if(staffSite){const oauthError=/(?:[?&])error(?:_description)?=/.test(location.search||'')||/^#(?:error|error_description)=/.test(hash);if(oauthError){this.viewStaffStatus('Google sign-in could not finish','Check the Supabase redirect URL, then return to staff sign-in and try again.',true);return;}}
       if(!staffSite&&staffHash){this.openStaffPortal(hash);return;}
       if(staffSite&&/^#\/(?:customer|login\/customer|reset-password)(?:\/|$)/.test(hash)){this.openCustomerPortal();return;}
       if (hash.startsWith('#/super-admin')) {
@@ -82,6 +95,7 @@
       if (!role) {
         const existing = await this._refreshAuthenticatedProfile();
         if (location.hash && location.hash !== hash) return;
+        if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if(staffSite&&(!existing||existing.role==='customer')){this.viewStaffLanding(app,existing);return;}
         if (!existing) { location.hash='#/customer/home'; return; }
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
@@ -97,6 +111,7 @@
       if (role === 'portals') { const existing=await this._refreshAuthenticatedProfile();if(location.hash===hash)this.viewStaffLanding(app,existing);return; }
       if (role === 'login') {
         const profile = await this._refreshAuthenticatedProfile();
+        if(staffSite&&this._staffAccessIssue&&location.hash===hash){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if (profile && location.hash === hash) { if(staffSite&&profile.role==='customer')this.viewStaffLanding(app,profile);else location.hash='#/'; return; }
         if (location.hash === hash) this.viewLogin(app, view);
         return;
@@ -106,6 +121,7 @@
       const profile = await this._refreshAuthenticatedProfile();
       if (location.hash !== hash && location.hash) return;
       if (!profile) {
+        if(staffSite&&this._staffAccessIssue){this.viewStaffStatus('Staff access unavailable',this._staffAccessIssue,true);return;}
         if(role==='customer') {
           this._guestBrowsing=true;
           if(!this.ensurePartnerGps(app))return;
@@ -132,7 +148,8 @@
       }
       if (role === 'service-centre') {
         if (profile.role !== 'service_centre') { location.hash = '#/'; return; }
-        this.viewServiceCentreBookings(app);
+        this.viewStaffStatus('Loading Centre Admin','Fetching your assigned centre and bookings…',false);
+        await this.viewServiceCentreBookings(app);
         return;
       }
       if (role === 'admin') {
@@ -148,6 +165,18 @@
       if (role === 'delivery' && profile.role === 'delivery') { this.viewDash(app, 'delivery', view, param); return; }
       this.toast('This account is not authorized for that portal.', 'error');
       location.hash = profile.role === 'service_centre' ? '#/service-centre/bookings' : '#/';
+      }catch(e){console.error('DORMEDS route failed',e?.code||e?.name||'unknown');if((location.hash||'#/')===hash)this.viewStaffStatus('Unable to open dashboard','A network or dashboard error occurred. Retry or return to sign-in.',true);}
+    },
+
+    async clearFailedStaffSession() {
+      try{await this.logout();}catch(e){console.error('Session cleanup failed',e?.code||e?.name||'unknown');}
+      finally{location.replace(location.origin+location.pathname+(window.DORMEDS_STAFF_PORTAL?'#/portals':'#/'));}
+    },
+
+    viewStaffStatus(title,message,actions=true) {
+      const app=document.getElementById('app');if(!app)return;
+      app.innerHTML='<div class="login"><div class="login-card"><h2 id="dm-staff-status-title"></h2><p id="dm-staff-status-message" role="status"></p>'+(actions?'<button class="btn btn-p btn-block" onclick="location.reload()">Retry</button><button class="btn btn-g btn-block" onclick="A.clearFailedStaffSession()">Sign out / change account</button>':'')+'</div></div>';
+      const h=document.getElementById('dm-staff-status-title'),p=document.getElementById('dm-staff-status-message');if(h)h.textContent=title;if(p)p.textContent=message;
     },
 
     viewLogin(app, role) {

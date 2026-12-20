@@ -97,7 +97,7 @@
         return;
       }
       root.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'+this._dmPhysioSlots.map((s,i)=>`
-        <button type="button" class="btn btn-g btn-sm" id="phy-slot-${i}" onclick="A.selectPhysioSlot(${i})">${esc(s.slot_start.slice(0,5))} – ${esc(s.slot_end.slice(0,5))}</button>
+        <button type="button" class="btn btn-g btn-sm" id="phy-slot-${i}" onclick="A.selectPhysioSlot(${i})">${esc(String(s.slot_start||'').slice(0,5))} – ${esc(String(s.slot_end||'').slice(0,5))}</button>
       `).join('')+'</div>';
     },
 
@@ -210,7 +210,7 @@
         <div class="card" style="padding:var(--s-4);margin:var(--s-3) 0">
           <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${b.status==='accepted'?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(b.status.replaceAll('_',' '))}</span></div>
           <p><strong>${esc(b.centre_name)}</strong> · ${esc(b.centre_phone||'')}</p><p>${esc(b.therapy)} · ${b.visit_type==='home'?'Home Visit':'Clinic Visit'}</p>
-          <p>${esc(b.appointment_date)} · ${esc(b.slot_start.slice(0,5))}–${esc(b.slot_end.slice(0,5))}</p>
+          <p>${esc(b.appointment_date)} · ${esc(String(b.slot_start||'').slice(0,5))}–${esc(String(b.slot_end||'').slice(0,5))}</p>
           <p>Payment: ${esc(b.payment_status)} · ${b.charge==null?'Charge to be confirmed':'₹'+b.charge}</p>
           ${['pending_confirmation','accepted'].includes(b.status)&&b.payment_status==='pending'?'<button class="btn btn-g btn-sm" onclick="A.cancelCareBooking(\'physio\',\''+b.id+'\')">Cancel booking</button>':''}
           ${b.status==='rejected'?'<p style="color:var(--warning);margin-top:8px">The centre could not accept this slot. Please choose another available slot or centre.</p><button class="btn btn-p btn-sm" style="margin-top:8px" onclick="location.hash=\'#/customer/bptbook\'">Choose another slot / centre</button>':''}
@@ -231,23 +231,35 @@
 
     async viewServiceCentreBookings(app) {
       const profile=await this._refreshAuthenticatedProfile();
-      if(!profile || profile.role!=='service_centre'){location.hash='#/';return;}
+      if(!profile || profile.role!=='service_centre'){
+        this.viewStaffStatus('Centre Admin access required',this._staffAccessIssue||'Ask Super Admin to approve your Google account.',true);return;
+      }
+      if(!profile.centre_id){
+        this.viewStaffStatus('Centre not assigned','Ask Super Admin to link your account to an existing physiotherapy centre or laboratory.',true);return;
+      }
+      const currentHash=location.hash;
+      const {data:centre,error:centreError}=await window.supabase.from('service_centres').select('id,name,category,auth_user_id').eq('id',profile.centre_id).maybeSingle();
+      if(location.hash!==currentHash||this.user?.id!==profile.user_id)return;
+      if(centreError||!centre||centre.auth_user_id!==profile.user_id){
+        this.viewStaffStatus('Centre assignment unavailable','Your assigned centre could not be verified. Ask Super Admin to check the centre link, then retry.',true);return;
+      }
       const {data:bookings,error}=await window.supabase.from('physio_bookings')
         .select('id,booking_code,centre_name,centre_phone,centre_address,therapy,visit_type,patient_name,patient_phone,patient_age,medical_condition,patient_notes,home_address,landmark,appointment_date,slot_start,slot_end,charge,payment_method,payment_status,status,created_at')
         .eq('centre_id',profile.centre_id).order('created_at',{ascending:false});
-      const {data:slots}=await window.supabase.from('service_centre_slots')
+      const {data:slots,error:slotsError}=await window.supabase.from('service_centre_slots')
         .select('id,slot_date,slot_start,slot_end,capacity,active')
         .eq('centre_id',profile.centre_id).order('slot_date',{ascending:true});
-      const {data:services}=await window.supabase.from('service_centre_services')
+      const {data:services,error:servicesError}=await window.supabase.from('service_centre_services')
         .select('id,service_name,charge,active').eq('centre_id',profile.centre_id);
+      if(location.hash!==currentHash||this.user?.id!==profile.user_id)return;
       app.innerHTML=`<div class="dash"><aside class="side"><div class="side-head"><span class="side-brand">DORMEDS Centre</span></div><div class="side-foot"><div class="side-link" onclick="A.logout()">Logout</div></div></aside>
-        <main class="main"><header class="main-head"><h1>Physiotherapy Requests</h1></header><div class="main-body page">
+        <main class="main"><header class="main-head"><h1>${esc(centre.name)} — ${centre.category==='lab'?'Laboratory':'Physiotherapy'}</h1><div style="display:flex;gap:8px"><button class="btn btn-g btn-sm" onclick="A.route()">Refresh</button><button class="btn btn-g btn-sm" onclick="A.logout()">Sign out</button></div></header><div class="main-body page">
         <h2>Booking Requests</h2>${error?'<p class="badge badge-e">Unable to load requests</p>':(bookings||[]).map(b=>`
           <div class="card" style="padding:var(--s-4);margin:var(--s-3) 0">
             <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${b.status==='accepted'?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(b.status)}</span></div>
             <p><strong>${esc(b.patient_name)}</strong> · ${esc(b.patient_phone)} ${b.patient_age?'· '+b.patient_age+' yrs':''}</p>
             <p>${esc(b.therapy)} · ${b.visit_type==='home'?'Home Visit':'Clinic Visit'}</p>
-            <p>${esc(b.appointment_date)} · ${esc(b.slot_start.slice(0,5))}–${esc(b.slot_end.slice(0,5))}</p>
+            <p>${esc(b.appointment_date)} · ${esc(String(b.slot_start||'').slice(0,5))}–${esc(String(b.slot_end||'').slice(0,5))}</p>
             <p>Condition: ${esc(b.medical_condition)}</p><p>Address: ${esc(b.home_address||'Clinic visit')}</p>
             <p>Payment: ${esc(b.payment_method)} · ${esc(b.payment_status)} · ${b.charge==null?'Charge not set':'₹'+b.charge}</p>
             ${b.status==='pending_confirmation'?'<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-p btn-sm" onclick="A.updatePhysioRequest(\''+b.id+'\',\'accepted\')">Accept</button><button class="btn btn-g btn-sm" onclick="A.updatePhysioRequest(\''+b.id+'\',\'rejected\')">Reject</button></div>':''}${b.payment_status==='pending' && ['accepted','completed'].includes(b.status)?'<button class="btn btn-s btn-sm" style="margin-top:8px" onclick="A.markPhysioPaymentPaid(\''+b.id+'\')">Mark payment received</button>':''}
@@ -260,14 +272,14 @@
           <label style="display:block;margin-top:8px">Capacity</label><input class="inp" id="centre-slot-capacity" type="number" min="1" max="50" value="1"/>
           <button class="btn btn-p" style="margin-top:12px" onclick="A.addCentreSlot()">Publish slot</button>
         </div>
-        <h3 style="margin-top:var(--s-4)">Published slots</h3>${(slots||[]).map(s=>`<p>${esc(s.slot_date)} · ${esc(s.slot_start.slice(0,5))}–${esc(s.slot_end.slice(0,5))} · Capacity ${s.capacity} · ${s.active?'Active':'Inactive'}</p>`).join('')}
+        <h3 style="margin-top:var(--s-4)">Published slots</h3>${slotsError?'<p>Unable to load slots. Refresh to retry.</p>':''}${(slots||[]).map(s=>`<p>${esc(s.slot_date)} · ${esc(String(s.slot_start||'').slice(0,5))}–${esc(String(s.slot_end||'').slice(0,5))} · Capacity ${s.capacity} · ${s.active?'Active':'Inactive'}</p>`).join('')}
         <hr style="margin:var(--s-5) 0"/><h2>Services & charges</h2>
         <div class="card" style="padding:var(--s-4);margin-top:var(--s-3)">
           <label>Therapy / service name</label><input class="inp" id="centre-service-name" placeholder="e.g. Sports injury rehabilitation"/>
           <label style="display:block;margin-top:8px">Charge (₹, optional)</label><input class="inp" id="centre-service-charge" type="number" min="0" step="0.01" placeholder="Leave blank if not configured"/>
           <button class="btn btn-p" style="margin-top:12px" onclick="A.addCentreService()">Save service</button>
         </div>
-        ${(services||[]).map(s=>`<p>${esc(s.service_name)} · ${s.charge==null?'Charge not set':'₹'+s.charge} · ${s.active?'Active':'Inactive'}</p>`).join('')}
+        ${servicesError?'<p>Unable to load services. Refresh to retry.</p>':''}${(services||[]).map(s=>`<p>${esc(s.service_name)} · ${s.charge==null?'Charge not set':'₹'+s.charge} · ${s.active?'Active':'Inactive'}</p>`).join('')}
         </div></main></div>`;
       if(!this._centreBookingChannel) this._centreBookingChannel=window.supabase.channel('centre-physio-'+profile.centre_id).on('postgres_changes',{event:'INSERT',schema:'public',table:'physio_bookings',filter:'centre_id=eq.'+profile.centre_id},()=>this.viewServiceCentreBookings(document.getElementById('app'))).subscribe();
     },
