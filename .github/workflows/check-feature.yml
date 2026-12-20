@@ -30,3 +30,6 @@ jobs:
 
       - name: Smoke test approval network recovery
         run: node tests/centre-approval-recovery-smoke.cjs
+
+      - name: Smoke test category isolation and open physiotherapy appointments
+        run: node tests/physio-open-booking-smoke.cjs
