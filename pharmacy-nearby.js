@@ -7,23 +7,30 @@
   const field = (label,name,type='text',extra='') => '<label style="display:block;margin:8px 0">'+label+'<input class="sa-inp-dark" style="display:block;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:inherit" name="'+name+'" type="'+type+'" '+extra+'></label>';
   const card = (title,body) => '<section class="card" style="padding:16px;margin:0 0 16px"><h3 style="margin-bottom:10px">'+title+'</h3>'+body+'</section>';
   const validGps = (g,user) => g && g.user===user && Date.now()-g.at<15*60*1000;
-  const viewCustomer=P.viewCustomer;
-  P.viewCustomer=function(app,v,p){
-    if (!validGps(this._partnerGps,this.user?.id)) {
+  const gpsIdentity = a => a.user?.id || (a._guestBrowsing ? 'guest' : null);
+  P.ensurePartnerGps=function(app){
+    const identity=gpsIdentity(this);
+    if(!identity)return false;
+    if (!validGps(this._partnerGps,identity)) {
       if(this._partnerGps) this._partnerGpsAttemptUser=null;
       this._partnerGps=null;
-      app.innerHTML='<div class="login"><div class="login-card"><div class="login-icon">📍</div><h2>Enable your location</h2><p class="login-sub">DORMEDS needs your current location to find pharmacies near you. Allow precise location in your browser and turn on device location.</p><p id="partner-gps-message" role="status"></p><button class="btn btn-p btn-block" onclick="A.requestPartnerLocation()">Allow location / retry</button><button class="btn btn-g btn-block" onclick="A.logout()">Sign out</button><p style="font-size:12px;margin-top:12px">Your coordinates are used for distance search, not saved in your profile.</p></div></div>';
-      if (this._partnerGpsAttemptUser!==this.user?.id) { this._partnerGpsAttemptUser=this.user?.id; this.requestPartnerLocation(); }
+      app.innerHTML='<div class="login"><div class="login-card"><div class="login-icon">📍</div><h2>Enable your location</h2><p class="login-sub">DORMEDS needs your current location to find pharmacies near you. Allow precise location in your browser and turn on device location.</p><p id="partner-gps-message" role="status"></p><button class="btn btn-p btn-block" onclick="A.requestPartnerLocation()">Allow location / retry</button><button class="btn btn-g btn-block" onclick="location.hash=\'#/portals\'">Staff / other portals</button>'+(this.user?'<button class="btn btn-g btn-block" onclick="A.logout()">Sign out</button>':'')+'<p style="font-size:12px;margin-top:12px">Your coordinates are used for distance search, not saved in your profile.</p></div></div>';
+      if (this._partnerGpsAttemptUser!==identity) { this._partnerGpsAttemptUser=identity; this.requestPartnerLocation(); }
       else if (this._partnerGpsBusy) byId('partner-gps-message').textContent='Getting current location…';
-      return;
+      return false;
     }
+    return true;
+  };
+  const viewCustomer=P.viewCustomer;
+  P.viewCustomer=function(app,v,p){
+    if(!this.ensurePartnerGps(app))return;
     viewCustomer.call(this,app,v,p);
     const target=byId('partner-pharmacy-results');
     if(target) this.findPartnerPharmacies();
   };
   P.requestPartnerLocation=function(){
     if(this._partnerGpsBusy) return;
-    const user=this.user?.id;
+    const user=gpsIdentity(this);if(!user)return;
     const message=byId('partner-gps-message');
     const say=text=>{const e=byId('partner-gps-message');if(e)e.textContent=text;else this.toast(text,'info');};
     if(!navigator.geolocation || !window.isSecureContext){say('Location requires a supported browser on HTTPS.');return;}
@@ -34,7 +41,7 @@
     navigator.geolocation.getCurrentPosition(pos=>{
       if(token!==this._partnerGpsToken)return;
       this._partnerGpsBusy=false;
-      if(this.user?.id!==user || this.role!=='customer')return;
+      if(gpsIdentity(this)!==user || (!this._guestBrowsing&&this.role!=='customer'))return;
       const {latitude,longitude,accuracy}=pos.coords;
       if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||accuracy>2000){say('Location is too approximate. Turn on precise location and try again.');return;}
       this._partnerGps={lat:latitude,lon:longitude,accuracy,at:Date.now(),user};
@@ -54,7 +61,7 @@
   P.findPartnerPharmacies=async function(){
     const root=byId('partner-pharmacy-results'),g=this._partnerGps;
     if(!root)return;
-    if(!validGps(g,this.user?.id)){this.refreshPartnerLocation();return;}
+    if(!validGps(g,gpsIdentity(this))){this.refreshPartnerLocation();return;}
     const medicine=byId('partner-medicine-query')?.value.trim()||'';
     const request=this._partnerSearchId=(this._partnerSearchId||0)+1;
     root.textContent='Finding approved nearby pharmacies…';

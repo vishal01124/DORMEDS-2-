@@ -1,5 +1,5 @@
 /* DORMEDS secure Supabase authentication layer.
- * Google OAuth is the default sign-in for all non-owner portals. Staff roles are approved by the owner only.
+ * Customer browsing is public; customer accounts use email/password. Staff sign in with Google. Staff roles are approved by the owner only.
  * Super Admin email/password + app_admins owner verification stays in superadmin.js.
  */
 (() => {
@@ -65,6 +65,7 @@
     async route() {
       const hash = location.hash || '#/';
       const app = document.getElementById('app');
+      this._guestBrowsing=false;
       if (hash.startsWith('#/super-admin')) {
         const [,, view] = hash.split('/');
         await this.routeSuperAdmin(app, view || 'dashboard');
@@ -76,10 +77,19 @@
       const param = match[3] || '';
       if (!role) {
         const existing = await this._refreshAuthenticatedProfile();
-        if (!existing) { this.viewLanding(app); return; }
+        if (location.hash && location.hash !== hash) return;
+        if (!existing) { location.hash='#/customer/home'; return; }
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
         return;
       }
+      if(role==='reset-password'){
+        const profile=await this._refreshAuthenticatedProfile();
+        if(location.hash!==hash)return;
+        if(profile?.role==='customer')this.viewCustomerPasswordReset(app);
+        else{this.toast('Open a valid customer password reset link.','error');location.hash='#/login/customer';}
+        return;
+      }
+      if (role === 'portals') { this.viewLanding(app); return; }
       if (role === 'login') {
         const profile = await this._refreshAuthenticatedProfile();
         if (profile && location.hash === hash) { location.hash='#/'; return; }
@@ -91,8 +101,17 @@
       const profile = await this._refreshAuthenticatedProfile();
       if (location.hash !== hash && location.hash) return;
       if (!profile) {
-        location.hash = '#/login/customer';
-        return;
+        if(role==='customer') {
+          this._guestBrowsing=true;
+          if(!this.ensurePartnerGps(app))return;
+          if(['home','search','product','services'].includes(view)) {
+            this.viewGuestCustomer(app,view,param);return;
+          }
+          this._customerReturn=hash;
+          location.hash='#/login/customer';return;
+        }
+        const staffRole=role==='service-centre'?'service-centre':role.startsWith('admin')?'admin':role;
+        location.hash=['pharmacy','delivery','admin','service-centre'].includes(staffRole)?'#/login/'+staffRole:'#/portals';return;
       }
 
       if (role.startsWith('admin-')) {
@@ -116,7 +135,7 @@
         return;
       }
       if (role === 'customer' && profile.role === 'customer') {
-        if(view==='contact') { this.viewSecureContact(app); return; }
+        if(view==='contact') { if(this.ensurePartnerGps(app))this.viewSecureContact(app); return; }
         this.viewCustomer(app, view, param); return;
       }
       if (role === 'pharmacy' && profile.role === 'pharmacy') { this.viewDash(app, 'pharmacy', view, param); return; }
@@ -128,8 +147,9 @@
     viewLogin(app, role) {
       if (!['customer','pharmacy','delivery','admin','service-centre'].includes(role)) role = 'customer';
       const customer = role === 'customer';
+      if(customer){this.viewCustomerEmailLogin(app);return;}
       const title = {customer:'Customer',pharmacy:'Pharmacy',delivery:'Delivery Partner',admin:'Admin','service-centre':'Centre Admin'}[role];
-      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+(customer?'Create your account or sign in securely with Google. Your mobile number is collected separately for bookings.':'Sign in with your Google account. New accounts have customer access only until a verified Super Admin approves the staff role.')+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/\'">← Back</button></div></div>';
+      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+(customer?'Create your account or sign in securely with Google. Your mobile number is collected separately for bookings.':'Sign in with your Google account. New accounts have customer access only until a verified Super Admin approves the staff role.')+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/portals\'">← Back</button></div></div>';
     },
 
     async signInGoogle() {
@@ -231,13 +251,15 @@
 
     otpNav() {},
     async logout() {
+      const staff=this.role && this.role!=='customer';
+      this._customerReturn=null;
       await window.supabase?.auth?.signOut();
       for (const key of ['_physioNotifyChannel','_centreBookingChannel','_careLabChannel']) { if(this[key]) { await window.supabase?.removeChannel(this[key]); this[key]=null; } }
       this._bookingDraft=null; this._bookingChoice=null; this._dmCareRows=[]; this._dmNearbySelected={};
       localStorage.removeItem('dmed_user');localStorage.removeItem('dmed_role');localStorage.removeItem('dmed_admin_role');
       this.user = null; this.role = null; this.adminRole = null;
       this._authMode = 'login';
-      location.hash = '#/';
+      location.hash = staff?'#/portals':'#/';
     }
   });
 })();
