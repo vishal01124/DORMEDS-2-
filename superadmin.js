@@ -314,7 +314,7 @@ async viewSuperAdminPanel(app, view) {
     const full_name=document.getElementById('na_name')?.value?.trim();
     const phone=document.getElementById('na_phone')?.value?.trim();
     const admin_role=document.getElementById('na_role')?.value || 'support';
-    if(!full_name || !/^[6-9]\d{9}$/.test(phone||'')){this.toast('Enter full name and valid 10-digit mobile number.','error');return;}
+    if(!email||!/^\S+@\S+\.\S+$/.test(email)){this.toast('Enter the registered Google email.','error');return;}
     const {data,error}=await window.supabase.functions.invoke('admin-provision-user',{body:{role:'admin',full_name,phone,admin_role}});
     if(error || data?.error){this.toast(data?.error||error.message,'error');return;}
     this.toast('Admin account provisioned. The user can sign in with mobile OTP.','success');
@@ -334,37 +334,36 @@ async viewSuperAdminPanel(app, view) {
       .select('user_id,full_name,phone,role,admin_role,centre_id,status,created_at')
       .in('role',['admin','pharmacy','delivery','service_centre']).order('created_at',{ascending:false});
     return `<div><h2 style="font-size:var(--text-xl);color:#E2D9F3">🔐 Staff Access Control</h2>
-      <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Users sign in with their registered mobile OTP.</p>
-      <div class="sa-card" style="margin-bottom:var(--s-5)"><h3>Provision a staff account</h3>
+      <p style="color:rgba(167,139,250,.6);margin:8px 0 20px">Only the verified Super Admin can provision staff and service-centre accounts. Staff sign in with Google as a customer first. Verify their identity and approve their existing Google account here. No SMS is required.</p>
+      <div class="sa-card" style="margin-bottom:var(--s-5)"><h3>Approve a Google staff account</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px">
-          <div><label>Full name *</label><input class="sa-inp-dark" id="provision-name" placeholder="Full name"/></div>
-          <div><label>Mobile number *</label><input class="sa-inp-dark" id="provision-phone" maxlength="10" inputmode="numeric" placeholder="10-digit mobile"/></div>
+          <div><label>Registered Google email *</label><input class="sa-inp-dark" type="email" id="provision-email" placeholder="name@gmail.com"/></div>
           <div><label>Account type</label><select class="sa-inp-dark" id="provision-role" onchange="document.getElementById('provision-admin-role').style.display=this.value==='admin'?'block':'none';document.getElementById('provision-centre-id').style.display=this.value==='service_centre'?'block':'none'">
             <option value="pharmacy">Pharmacy</option><option value="delivery">Delivery Partner</option><option value="admin">Admin</option><option value="service_centre">Service Centre</option>
           </select></div>
           <div id="provision-admin-role" style="display:none"><label>Admin permission</label><select class="sa-inp-dark" id="provision-admin-value"><option value="support">Customer Care</option><option value="counsellor">Counsellor</option></select></div>
           <div id="provision-centre-id" style="display:none"><label>Existing Service Centre UUID *</label><input class="sa-inp-dark" id="provision-centre-value" placeholder="Centre ID"/></div>
         </div>
-        <button class="btn btn-p" style="margin-top:16px" onclick="A.saProvisionAccount()">Create Approved Account</button>
+        <button class="btn btn-p" style="margin-top:16px" onclick="A.saProvisionAccount()">Approve Existing Google Account</button>
       </div>
       <div class="sa-card"><h3>Provisioned accounts</h3>${error?'<p style="color:#F87171">'+String(error.message)+'</p>':`<div class="sa-table-wrap"><table class="sa-table"><thead><tr><th>Name</th><th>Mobile</th><th>Role</th><th>Centre ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${(profiles||[]).map(p=>`<tr><td>${safe(p.full_name)}</td><td>${safe(p.phone)}</td><td>${safe(p.admin_role||p.role)}</td><td>${safe(p.centre_id||'—')}</td><td>${safe(p.status)}</td><td><button class="btn btn-g btn-sm" onclick="A.saSetAccessStatus('${p.user_id}','${p.status==='active'?'disabled':'active'}')">${p.status==='active'?'Disable':'Activate'}</button></td></tr>`).join('')}</tbody></table></div>`}</div>
     </div>`;
   },
 
   async saProvisionAccount() {
-    const full_name=document.getElementById('provision-name')?.value?.trim();
-    const phone=document.getElementById('provision-phone')?.value?.trim();
+    const email=document.getElementById('provision-email')?.value?.trim();
     const role=document.getElementById('provision-role')?.value;
     const admin_role=document.getElementById('provision-admin-value')?.value;
     const centre_id=document.getElementById('provision-centre-value')?.value?.trim();
     if(!full_name || !/^[6-9]\d{9}$/.test(phone||'')){this.toast('Enter full name and valid 10-digit mobile number.','error');return;}
     if(role==='service_centre' && !centre_id){this.toast('Enter the existing service centre UUID.','error');return;}
-    const body={role,full_name,phone};
+    if(!window.confirm('Approve '+email+' for the selected staff role? Verify the person before granting access.'))return;
+    const body={role,email};
     if(role==='admin') body.admin_role=admin_role;
     if(role==='service_centre') body.centre_id=centre_id;
     const {data,error}=await window.supabase.functions.invoke('admin-provision-user',{body});
     if(error || data?.error){this.toast(data?.error||error.message,'error');return;}
-    this.toast('Account created and approved. Sign in using mobile OTP.','success');
+    this.toast('Google account approved. Staff can sign in again to access the assigned portal.','success');
     await this.viewSuperAdminPanel(document.getElementById('app'),'access');
   },
 

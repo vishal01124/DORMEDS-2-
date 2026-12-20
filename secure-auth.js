@@ -1,9 +1,10 @@
 /* DORMEDS secure Supabase authentication layer.
- * Customer access is OTP-based. Staff roles are provisioned by the owner only.
+ * Google OAuth is the default sign-in for all non-owner portals. Staff roles are approved by the owner only.
  * Super Admin email/password + app_admins owner verification stays in superadmin.js.
  */
 (() => {
   'use strict';
+  const safeName = value => String(value || 'Customer').replace(/[<>&"']/g,'').replace(/[\u0000-\u001F\u007F]/g,'').slice(0,120) || 'Customer';
   const phoneE164 = value => '+91' + String(value || '').replace(/\D/g, '');
   const validIndianPhone = value => /^[6-9]\d{9}$/.test(String(value || '').replace(/\D/g, ''));
 
@@ -42,16 +43,17 @@
       const { data: { user }, error: userError } = await sb.auth.getUser();
       if (userError || !user) { this.user = null; this.role = null; this.adminRole = null; return null; }
       const { data: profile, error } = await sb.from('user_profiles')
-        .select('user_id,full_name,phone,role,admin_role,centre_id,status')
+        .select('user_id,full_name,phone,contact_phone,role,admin_role,centre_id,status')
         .eq('user_id', user.id).maybeSingle();
       if (error || !profile || profile.status !== 'active') {
         this.user = null; this.role = null; this.adminRole = null;
         return null;
       }
       this.user = {
-        id: user.id, name: profile.full_name || user.user_metadata?.full_name || 'Customer',
-        phone: (profile.phone || user.phone || '').replace(/^\+91/, ''),
-        role: profile.role, avatar: (profile.full_name || 'D').split(/\s+/).map(x => x[0]).join('').slice(0,2).toUpperCase(),
+        id: user.id, name: safeName(profile.full_name || user.user_metadata?.full_name || user.user_metadata?.name),
+        phone: String(profile.contact_phone || profile.phone || user.phone || '').replace(/^\+91/, '').replace(/\D/g,''),
+        phoneVerified: Boolean(user.phone && user.phone_confirmed_at && (!profile.contact_phone || user.phone.replace(/^\+91/,'')===profile.contact_phone)),
+        role: profile.role, avatar: safeName(profile.full_name || 'D').split(/\s+/).map(x => x[0]).join('').slice(0,2).toUpperCase(),
         adminRole: profile.admin_role, centreId: profile.centre_id
       };
       this.role = profile.role;
@@ -78,7 +80,12 @@
         location.hash = existing.role === 'service_centre' ? '#/service-centre/bookings' : existing.role === 'admin' ? '#/admin' : '#/'+existing.role+'/home';
         return;
       }
-      if (role === 'login') { this.viewLogin(app, view); return; }
+      if (role === 'login') {
+        const profile = await this._refreshAuthenticatedProfile();
+        if (profile && location.hash === hash) { location.hash='#/'; return; }
+        if (location.hash === hash) this.viewLogin(app, view);
+        return;
+      }
       if (role === 'owner-login') { location.hash = '#/super-admin'; return; }
 
       const profile = await this._refreshAuthenticatedProfile();
@@ -108,7 +115,10 @@
         this.viewAdminRoleSelect(app);
         return;
       }
-      if (role === 'customer' && profile.role === 'customer') { this.viewCustomer(app, view, param); return; }
+      if (role === 'customer' && profile.role === 'customer') {
+        if(view==='contact') { this.viewSecureContact(app); return; }
+        this.viewCustomer(app, view, param); return;
+      }
       if (role === 'pharmacy' && profile.role === 'pharmacy') { this.viewDash(app, 'pharmacy', view, param); return; }
       if (role === 'delivery' && profile.role === 'delivery') { this.viewDash(app, 'delivery', view, param); return; }
       this.toast('This account is not authorized for that portal.', 'error');
@@ -117,35 +127,40 @@
 
     viewLogin(app, role) {
       if (!['customer','pharmacy','delivery','admin','service-centre'].includes(role)) role = 'customer';
-      const isCustomer = role === 'customer';
-      app.innerHTML = `
-      <div class="login"><div class="login-card anim-up">
-        <div class="login-icon">${isCustomer?'📱':role==='pharmacy'?'💊':role==='delivery'?'🏍️':'🛡️'}</div>
-        <h2>Welcome to DORMEDS</h2><p class="login-sub">${role[0].toUpperCase()+role.slice(1)} ${this._authMode==='register'&&isCustomer?'Registration':'Login'}</p>
-        <div id="auth-error" style="display:none;color:var(--error);font-size:var(--text-sm);margin-bottom:var(--s-3)"></div>
-        ${isCustomer ? `
-          <div class="inp-grp" id="auth-name-wrap" style="display:${this._authMode==='register'?'block':'none'};margin-bottom:var(--s-3)">
-            <label>Full Name *</label><input class="inp" id="auth-name" placeholder="Enter your full name" autocomplete="name"/>
-          </div>` : `
-          <p style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:var(--s-3)">Staff access is invitation-only. Contact DORMEDS Super Admin if your account has not been provisioned.</p>`}
-        <div id="auth-step-phone">
-          <div class="phone-row"><span class="phone-pre">🇮🇳 +91</span>
-            <input class="inp" type="tel" inputmode="numeric" id="phoneInp" placeholder="10-digit mobile number" maxlength="10" style="flex:1"/>
-          </div>
-          <button class="btn btn-p btn-block btn-lg" id="auth-send-btn" onclick="A.sendOtp('${role}')">Send secure OTP</button>
-        </div>
-        <div id="auth-step-otp" style="display:none">
-          <p style="color:var(--text-secondary);font-size:var(--text-sm);margin:var(--s-3) 0">Enter the OTP sent to your mobile number.</p>
-          <input class="inp" type="text" inputmode="numeric" autocomplete="one-time-code" id="auth-otp" maxlength="6" placeholder="Enter OTP"/>
-          <button class="btn btn-p btn-block btn-lg" style="margin-top:var(--s-3)" onclick="A.verifyOtp('${role}')">Verify & Continue</button>
-          <button class="btn btn-g btn-block" style="margin-top:var(--s-2)" onclick="A.sendOtp('${role}')">Resend OTP</button>
-        </div>
-        ${isCustomer ? `<p style="margin-top:var(--s-4);font-size:var(--text-sm);text-align:center">
-          ${this._authMode==='register'?'Already registered?':'New to DORMEDS?'}
-          <span style="color:var(--primary);font-weight:700;cursor:pointer" onclick="A.toggleAuthMode()">${this._authMode==='register'?'Login':'Create account'}</span>
-        </p>` : ''}
-        <button class="btn btn-g" style="margin-top:var(--s-4)" onclick="location.hash='#/'">← Back</button>
-      </div></div>`;
+      const customer = role === 'customer';
+      const title = {customer:'Customer',pharmacy:'Pharmacy',delivery:'Delivery Partner',admin:'Admin','service-centre':'Centre Admin'}[role];
+      app.innerHTML = '<div class="login"><div class="login-card anim-up"><div class="login-icon">🔐</div><h2>Welcome to DORMEDS</h2><p class="login-sub">'+title+' sign in</p><div id="auth-error" role="alert" style="display:none;color:var(--error);margin:12px 0"></div><p style="color:var(--text-secondary);margin-bottom:16px">'+(customer?'Create your account or sign in securely with Google. Your mobile number is collected separately for bookings.':'Sign in with your Google account. New accounts have customer access only until a verified Super Admin approves the staff role.')+'</p><button class="btn btn-p btn-lg btn-block" id="google-login-btn" onclick="A.signInGoogle()">Continue with Google</button><button class="btn btn-g btn-block" style="margin-top:12px" onclick="location.hash=\'#/\'">← Back</button></div></div>';
+    },
+
+    async signInGoogle() {
+      if (this._authBusy) return;
+      this._authBusy = true;
+      const btn=document.getElementById('google-login-btn'), errorEl=document.getElementById('auth-error');
+      if(btn){btn.disabled=true;btn.textContent='Connecting to Google…';}
+      try {
+        const redirectTo=location.origin+location.pathname;
+        const {error}=await window.supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo,queryParams:{prompt:'select_account'}}});
+        if(error)throw error;
+      } catch(error) {
+        if(errorEl){errorEl.textContent=error.message||'Unable to connect to Google.';errorEl.style.display='block';}
+      } finally {
+        this._authBusy=false;
+        if(btn){btn.disabled=false;btn.textContent='Continue with Google';}
+      }
+    },
+
+    viewSecureContact(app) {
+      const phone=/^[6-9]\d{9}$/.test(this.user?.phone||'')?this.user.phone:'';
+      app.innerHTML='<div class="login"><div class="login-card"><h2>Contact mobile number</h2><p class="login-sub">For appointment communication only — not SMS-verified.</p><label for="contact-mobile">Indian mobile number</label><input id="contact-mobile" class="inp" type="tel" inputmode="numeric" maxlength="10" value="'+phone+'" placeholder="10-digit mobile"/><div id="contact-error" role="alert" style="color:var(--error)"></div><button class="btn btn-p btn-block" onclick="A.saveSecureContact()" style="margin-top:12px">Save contact</button><button class="btn btn-g btn-block" onclick="location.hash=\'#/customer/profile\'">Back</button></div></div>';
+    },
+
+    async saveSecureContact() {
+      const phone=document.getElementById('contact-mobile')?.value?.trim()||'', el=document.getElementById('contact-error');
+      if(!validIndianPhone(phone)){if(el)el.textContent='Enter a valid 10-digit mobile number.';return;}
+      const {error}=await window.supabase.rpc('dormeds_set_contact_phone',{p_phone:phone});
+      if(error){if(el)el.textContent=error.message;return;}
+      await this._refreshAuthenticatedProfile();
+      location.hash='#/customer/profile';
     },
 
     toggleAuthMode() {

@@ -750,7 +750,7 @@ class DormedsApp {
     const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
     const coins = this.db.getLoyaltyBalance ? this.db.getLoyaltyBalance(this.user?.id) : 0;
     return `<div class="prof">
-      <div class="prof-head"><div class="avatar av-xl">${u?.avatar||'RS'}</div><h2>${u?.name||this.user?.name}</h2><p>+91 ${u?.phone||this.user?.phone}</p></div>
+      <div class="prof-head"><div class="avatar av-xl">${u?.avatar||'RS'}</div><h2>${u?.name||this.user?.name}</h2><p>${this.user?.phone?"+91 "+this.user.phone+(this.user.phoneVerified?" · Verified":" · Contact only"):"No contact number saved"}</p><button class="btn btn-g btn-sm" onclick="location.hash='#/customer/contact'">Edit contact number</button></div>
       <div class="prof-stats">
         <div class="ps-item"><div class="ps-num">${ords.length}</div><div class="ps-lbl">Orders</div></div>
         <div class="ps-item"><div class="ps-num">₹${spent}</div><div class="ps-lbl">Spent</div></div>
