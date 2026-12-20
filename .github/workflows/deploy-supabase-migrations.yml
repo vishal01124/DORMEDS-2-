@@ -36,10 +36,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$SUPABASE_ACCESS_TOKEN" || -z "$SUPABASE_DB_PASSWORD" ]]; then
-            echo '::error::Both required Supabase environment secrets must be configured.'
-            exit 1
+          missing=0
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" ]]; then
+            echo '::error::SUPABASE_ACCESS_TOKEN is unavailable in this workflow environment.'
+            missing=1
           fi
+          if [[ -z "$SUPABASE_DB_PASSWORD" ]]; then
+            echo '::error::SUPABASE_DB_PASSWORD is unavailable in this workflow environment.'
+            missing=1
+          fi
+          if [[ "$missing" -ne 0 ]]; then exit 1; fi
           echo 'Both required secrets are configured (values not displayed).'
 
       - name: Install Supabase CLI
