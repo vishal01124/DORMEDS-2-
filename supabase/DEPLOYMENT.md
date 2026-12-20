@@ -1,6 +1,6 @@
 # DORMEDS Supabase deployment
 
-This branch adds Supabase-backed phone OTP authentication, staff provisioning, and the physiotherapy booking workflow.
+This branch adds Supabase-backed phone OTP authentication, staff provisioning, nearby physiotherapy discovery, laboratory bookings, centre reviews, and clinician-led recovery plans.
 
 ## Deploy to the existing Supabase project
 
@@ -11,11 +11,11 @@ The frontend already uses project ref `qnykfkkppeolnmahwtfz` and its publishable
    supabase login
    supabase link --project-ref qnykfkkppeolnmahwtfz
    ```
-2. Review and apply the migration:
+2. Review and apply both migrations:
    ```sh
    supabase db push
    ```
-   Migration: `supabase/migrations/202612200001_secure_auth_and_physio_booking.sql`
+   Migrations: 202612200001_secure_auth_and_physio_booking.sql and 202612200002_care_marketplace.sql.
 3. Deploy the owner-only provisioning function:
    ```sh
    supabase functions deploy admin-provision-user
@@ -41,3 +41,21 @@ The frontend already uses project ref `qnykfkkppeolnmahwtfz` and its publishable
 - Centres must have `category = 'physio'`, an active subscription, a current `subscription_end`, and active service records before patients can book.
 - No online payment gateway is assumed or required. Online payment remains disabled until a gateway and verified webhook are integrated.
 - The existing medicine catalogue/order/demo dashboards are not migrated by this change; their local demo datasets should not be treated as production customer records. A separate database migration is required before those workflows are production-ready.
+
+
+## Care marketplace operations
+
+- Customers can search subscribed physiotherapy centres and diagnostic laboratories around their GPS location. Centre cards show the centre address, embedded map, Google Maps directions, and an OSRM road-route distance/time estimate. The ETA is an estimate, not live traffic-aware navigation; Google Maps provides the final navigation route.
+- Ratings are sourced only from DORMEDS reviews tied to completed bookings. A new centre with no completed DORMEDS reviews is labelled Not rated; external review counts are not fabricated or imported.
+- Centre staff publish each therapy/test name and its price under Services & charges. Physiotherapy centres can enter a separate home-visit surcharge; laboratories can enter a separate home-collection fee. A missing fee is shown as Price to be confirmed, not treated as free.
+- Laboratory booking uses centre-published service names, centre-published available time slots, and the new lab_bookings table. Home collection requires a complete address. Requests remain pending_confirmation until the assigned lab accepts them.
+- Assigned centres receive new lab requests in their centre dashboard, can accept/reject them, mark accepted visits completed, and mark in-person payment received after collection.
+- After a physiotherapy assessment, an assigned centre can publish a clinician-led recovery plan (duration up to 52 weeks, sessions per week, fee per session, estimated total and reassessment date). The monthly figure is an estimate. Recovery is not predicted or guaranteed by software; the clinician must reassess and revise the plan until the patient reaches their agreed goals.
+- Centre ratings become available after the centre marks a booking completed and the patient submits a rating from My Physiotherapy Bookings.
+
+## Data and integration prerequisites
+
+- The migration does not invent centre listings, ratings, prices, coordinates or appointment slots. Super Admin must have active subscribed centres with valid latitude/longitude. Each centre must publish its actual service/test catalogue, fees and slots before it can be booked.
+- The existing lab_tests catalogue is still the app's existing catalogue. Partner prices are read from service_centre_services; a lab must list a matching test name for it to be bookable.
+- OSRM's public routing endpoint and Google Maps embed/directions are external services. Road ETA may be unavailable if routing service is down or the route cannot be resolved.
+- Apply migrations to the Supabase project before using these new screens. Repository changes alone do not apply database changes to the live project.
