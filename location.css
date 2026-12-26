@@ -26,3 +26,23 @@
 .dm-locate-nav {display:flex;justify-content:space-around;position:absolute;inset:auto 0 0;padding:22px 8px;background:var(--bg-card);font-size:14px;border-top:1px solid var(--border)}
 .dm-locate-nav span:first-child {color:var(--primary);font-weight:bold}
 .dm-locate-card:focus {outline:none}
+
+/* Location chooser: customer-only actions, responsive map and accessible fallback. */
+.dm-locate-card {box-sizing:border-box;max-width:100%;padding-bottom:12px;flex-shrink:0}
+.dm-locate-overlay {box-sizing:border-box;align-items:flex-start;justify-content:center}
+#dm-locate-manual {display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:12px;margin-top:10px;border:1px solid #d2ddeb;border-radius:14px;background:#fff;color:#205add;font-size:15px;font-weight:650}
+#dm-locate-manual:hover {background:#eff6ff}
+.dm-manual-card {width:min(100%,460px);text-align:left;padding:20px}
+.dm-manual-card h2 {margin-top:12px}
+.dm-manual-back {background:transparent;color:#205add;font-size:14px;font-weight:650;padding:6px 0}
+#dm-manual-map {height:clamp(180px,36vh,300px);width:100%;margin-top:14px;border:1px solid #d2ddeb;border-radius:12px;z-index:0;background:#e8eff7;overflow:hidden}
+#dm-manual-map[hidden] {display:none}
+#dm-manual-status {font-size:13px;margin-top:8px;min-height:20px}
+.dm-manual-card summary {padding:12px 0}
+.dm-manual-card a {color:#205add;text-decoration:underline}
+.dm-manual-inputs {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:10px 0}
+.dm-manual-inputs label {font-size:12px;color:#334155;font-weight:600}
+.dm-manual-inputs input {box-sizing:border-box;display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#101d32;font-size:16px}
+.dm-manual-confirm {width:100%;min-height:48px;margin:10px 0;padding:12px;background:#205add;color:#fff;border-radius:12px;font-size:15px;font-weight:650}
+.dm-manual-card p.dm-manual-privacy {font-size:12px;line-height:1.4;color:#64748b}
+@media(max-width:540px){.dm-locate-overlay{padding:16px}.dm-manual-card{padding:18px}.dm-locate-card{margin:auto;}}

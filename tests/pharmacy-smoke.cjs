@@ -56,3 +56,32 @@ assert.match(sql7,/auth.uid\(\) is not null and public.dormeds_profile_role\(\)/
 assert.match(sql7,/to anon, authenticated/);
 assert.doesNotMatch(sql7,/grant (select|insert|update|delete)/i);
 
+
+(async()=>{
+  assert.doesNotMatch(app.innerHTML,/Staff portal|staff\.html/i);
+  assert.match(app.innerHTML,/Select location manually/);
+  const nodes={};
+  document.getElementById=id=>nodes[id]||null;
+  const manual=new DormedsApp();manual._guestBrowsing=true;
+  const form=nodes['dm-manual-form']={elements:{lat:{value:''},lon:{value:''}}};
+  nodes['dm-manual-status']={textContent:''};
+  manual.confirmManualLocation(form);
+  assert.match(nodes['dm-manual-status'].textContent,/valid coordinates/);
+  form.elements.lat.value='91';form.elements.lon.value='72';
+  manual.confirmManualLocation(form);assert.equal(manual.getPartnerLocation(),null);
+  form.elements.lat.value='23.060';form.elements.lon.value='72.580';
+  // A GPS callback that was still pending must not overwrite the confirmed pin.
+  manual.requestPartnerLocation();const staleGps=success;
+  manual.confirmManualLocation(form);
+  staleGps({coords:{latitude:19,longitude:73,accuracy:30}});
+  assert.equal(manual.getPartnerLocation().lat,23.06);
+  assert.equal(manual.getPartnerLocation().source,'manual');
+  assert.equal(manual.ensurePartnerGps(app),true);
+  const root=nodes['partner-pharmacy-results']={textContent:'',innerHTML:''};let params;
+  ctx.window.supabase={rpc:async(name,values)=>{assert.equal(name,'dormeds_find_partner_pharmacies');params=values;return {data:{radius_km:4,pharmacies:[]}};}};
+  await manual.findPartnerPharmacies();
+  assert.equal(params.p_lat,23.06);assert.equal(params.p_lon,72.58);
+  assert.match(root.innerHTML,/Using your selected location/);assert.doesNotMatch(root.innerHTML,/NaN|GPS accuracy/);
+  manual.refreshPartnerLocation();assert.equal(manual.getPartnerLocation(),null);
+  console.log('Manual location validation, stale GPS protection and pharmacy lookup passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
