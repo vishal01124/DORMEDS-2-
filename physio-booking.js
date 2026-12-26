@@ -191,7 +191,11 @@
         <div class="service-tile" onclick="location.hash='#/customer/labbook'" style="background:linear-gradient(135deg,#14532D,#16A34A);border-radius:var(--r-xl);padding:var(--s-5);cursor:pointer;margin-top:var(--s-4)">
           <div style="font-size:32px">🧪</div><h3 style="color:#fff">Lab Tests</h3><p style="color:rgba(255,255,255,.8)">Book diagnostic tests and home collection</p>
         </div>
-        <button class="btn btn-g" style="margin-top:12px" onclick="location.hash='#/customer/lab-bookings'">My Laboratory Bookings</button>
+        <div class="card" style="padding:var(--s-4);margin-top:var(--s-4)">
+          <h3>My Laboratory Bookings</h3>
+          <p style="color:var(--text-secondary);font-size:var(--text-sm)">View appointments, charges and test reports.</p>
+          <button class="btn btn-p" style="margin-top:var(--s-3)" onclick="location.hash='#/customer/lab-bookings'">View My Bookings</button>
+        </div>
       </div>`;
     },
 

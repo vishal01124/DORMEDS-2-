@@ -32,7 +32,7 @@ if(typeof oldCentre==='function')P.viewServiceCentreBookings=async function(app)
  const {data:labs,error:labsError}=!editing&&!isPhysio?await window.supabase.from('lab_bookings').select('*').eq('centre_id',profile.centre_id).order('created_at',{ascending:false}):{data:[],error:null};
  const physio=(context.bookings||[]).filter(b=>['accepted','completed'].includes(b.status)),physioError=context.error;
  if(!host.isConnected||this.user?.id!==profile.user_id)return;const box=document.createElement('section');box.className='dm-care-card';
- if(!isPhysio)box.innerHTML='<h2>🧪 Lab booking requests</h2>'+(labsError?'<p>Unable to load laboratory requests. Refresh to retry.</p>':((labs||[]).map(b=>'<article class="dm-care-card"><strong>'+esc(b.booking_code)+' · '+esc(b.test_name)+'</strong><p>'+esc(b.patient_name)+' · '+esc(b.patient_phone)+'</p><p>'+(b.collection_method==='home'?'Home collection':'Lab visit')+' · '+esc(b.appointment_date)+' · '+esc(String(b.slot_start).slice(0,5))+'</p><p>'+esc(b.home_address||'Centre visit')+' · '+money(b.total_charge)+'</p><p>Status: '+esc(b.status)+' · Payment: '+esc(b.payment_status)+'</p>'+(b.status==='pending_confirmation'?'<button class="btn btn-p btn-sm" onclick="A.updateCareLabRequest(\''+b.id+'\',\'accepted\')">Accept</button> <button class="btn btn-g btn-sm" onclick="A.updateCareLabRequest(\''+b.id+'\',\'rejected\')">Reject</button>':'')+(b.status==='accepted'?'<button class="btn btn-s btn-sm" onclick="A.completeCareBooking(\'lab\',\''+b.id+'\')">Mark completed</button>':'')+(b.payment_status==='pending'&&['accepted','completed'].includes(b.status)?' <button class="btn btn-s btn-sm" onclick="A.markCareLabPaid(\''+b.id+'\')">Mark paid</button>':'')+'</article>').join('')||'<p class="dm-care-muted">No lab requests yet.</p>'));
+ if(!isPhysio)box.innerHTML='<h2>🧪 Lab booking requests</h2>'+(labsError?'<p>Unable to load laboratory requests. Refresh to retry.</p>':((labs||[]).map(b=>'<article class="dm-care-card"><strong>'+esc(b.booking_code)+' · '+esc(b.test_name)+'</strong><p>'+esc(b.patient_name)+' · '+esc(b.patient_phone)+'</p><p>'+(b.collection_method==='home'?'Home collection':'Lab visit')+' · '+esc(b.appointment_date)+' · '+esc(String(b.slot_start).slice(0,5))+'</p><p>'+esc(b.home_address||'Centre visit')+' · '+money(b.total_charge)+'</p><p>Status: '+esc(b.status)+' · Payment: '+esc(b.payment_status)+'</p>'+(b.status==='pending_confirmation'?'<button class="btn btn-p btn-sm" onclick="A.updateCareLabRequest(\''+b.id+'\',\'accepted\')">Accept</button> <button class="btn btn-g btn-sm" onclick="A.updateCareLabRequest(\''+b.id+'\',\'rejected\')">Reject</button>':'')+(b.status==='accepted'?'<button class="btn btn-s btn-sm" onclick="A.completeCareBooking(\'lab\',\''+b.id+'\')">Mark completed</button>':'')+(b.payment_status==='pending'&&['accepted','completed'].includes(b.status)?' <button class="btn btn-s btn-sm" onclick="A.markCareLabPaid(\''+b.id+'\')">Mark paid</button>':'')+(b.status==='completed'?reportPanel(b,true):'')+'</article>').join('')||'<p class="dm-care-muted">No lab requests yet.</p>'));
  if(isPhysio)box.innerHTML='<h2>🩺 Publish recovery plan</h2><p class="dm-care-muted">Only after assessment. Recovery is individual; review and revise this estimate as the patient progresses.</p><div class="dm-care-form"><div class="inp-grp"><label>Accepted patient booking</label><select class="inp" id="dm-plan-booking">'+(physio||[]).filter(b=>b.status==='accepted'||b.status==='completed').map(b=>'<option value="'+b.id+'">'+esc(b.patient_name)+' · '+esc(b.therapy)+' · '+esc(b.booking_code)+'</option>').join('')+'</select></div><div class="inp-grp"><label>Duration (weeks)</label><input class="inp" id="dm-plan-weeks" type="number" min="1" max="52" value="4"/></div><div class="inp-grp"><label>Sessions per week</label><input class="inp" id="dm-plan-frequency" type="number" min="1" max="7" value="2"/></div><div class="inp-grp"><label>Fee per session (₹)</label><input class="inp" id="dm-plan-fee" type="number" min="0" step="1"/></div><div class="inp-grp"><label>Start date</label><input class="inp" id="dm-plan-start" type="date" min="'+today()+'" value="'+today()+'"/></div><div class="inp-grp"><label>Reassessment date</label><input class="inp" id="dm-plan-review" type="date"/></div></div><div class="inp-grp" style="margin-top:10px"><label>Goals / clinician notes</label><textarea class="inp" id="dm-plan-goals" rows="2"></textarea></div><button class="btn btn-p" style="margin-top:12px" onclick="A.createCarePlan()">Publish plan</button>';
  if(isPhysio&&physioError)box.innerHTML+='<p>Unable to load recovery plan patients. Refresh to retry.</p>';if(!editing)host.appendChild(box);const serviceCharge=app.querySelector('#centre-service-charge');if(serviceCharge&&!app.querySelector('#centre-home-visit-fee')&&!app.querySelector('#centre-home-collection-fee'))serviceCharge.insertAdjacentHTML('afterend',isPhysio?'<label style="display:block;margin-top:8px">Home visit surcharge (₹)</label><input class="inp" id="centre-home-visit-fee" type="number" min="0" step="0.01" placeholder="Physiotherapy home visit fee"/>':'<label style="display:block;margin-top:8px">Home sample collection fee (₹)</label><input class="inp" id="centre-home-collection-fee" type="number" min="0" step="0.01" placeholder="Laboratory home collection fee"/>');
  if(!isPhysio&&!this._careLabChannel)this._careLabChannel=window.supabase.channel('centre-labs-'+profile.centre_id).on('postgres_changes',{event:'INSERT',schema:'public',table:'lab_bookings',filter:'centre_id=eq.'+profile.centre_id},()=>{if(location.hash==='#/service-centre/bookings')this.viewServiceCentreBookings(document.getElementById('app'));}).subscribe();
@@ -57,23 +57,127 @@ P.addCentreService=async function(){
  const {error}=await window.supabase.from('service_centre_services').upsert({centre_id:profile.centre_id,service_name:name,charge,home_visit_fee:homeVisit,home_collection_fee:homeLab,active:true},{onConflict:'centre_id,service_name'});
  if(error)return this.toast(error.message,'error');this.toast('Service and visit fees saved.','success');this.viewServiceCentreBookings(document.getElementById('app'));
 };
+const bucket='dormeds-lab-reports';
+const reportName=/^[a-f0-9-]{36}\.pdf$/i;
+const formatStamp=value=>value?new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST':'';
+const labStatus={pending_confirmation:'Pending confirmation',accepted:'Confirmed',rejected:'Rejected',cancelled:'Cancelled',completed:'Completed'};
+const labRow=(title,value)=>value==null||value===''?'':'<div><dt>'+title+'</dt><dd>'+esc(value)+'</dd></div>';
+const reportPanel=(b,staff=false)=>`
+ <details class="dm-report" data-booking="${esc(b.id)}" ontoggle="if(this.open)A.loadLabReports(this)">
+  <summary>${staff?'Manage PDF reports':'Test results & reports'}</summary>
+  <div data-files role="status"></div>
+  ${staff?`<form onsubmit="event.preventDefault();A.uploadLabReport(this)">
+   <label>Upload final PDF (up to 5 MB)<input class="inp" type="file" name="report" accept="application/pdf,.pdf" required></label>
+   <button class="btn btn-p btn-sm">Share report with patient</button>
+   <p role="status"></p>
+  </form>`:''}
+ </details>`;
+P.loadLabReports=async function(panel){
+ const id=panel.dataset.booking,root=panel.querySelector('[data-files]');
+ root.textContent='Checking for reports…';
+ try{
+  const {data,error}=await window.supabase.storage.from(bucket).list(id,{sortBy:{column:'created_at',order:'desc'}});
+  if(error)throw error;
+  const files=data.filter(file=>reportName.test(file.name));
+  root.innerHTML=files.map((file,i)=>`<button type="button" class="btn btn-p btn-sm" data-file="${file.name}" onclick="A.downloadLabPdf(this)">Download PDF ${files.length-i} · ${esc(formatStamp(file.created_at))}</button>`).join('')||'No report uploaded yet.';
+ }catch{root.textContent='Reports unavailable. Reopen to retry or contact the laboratory.';}
+};
+P.downloadLabPdf=async function(button){
+ const id=button.closest('[data-booking]').dataset.booking,file=button.dataset.file;
+ if(!reportName.test(file)||button.disabled)return;
+ button.disabled=true;
+ try{
+  const {data,error}=await window.supabase.storage.from(bucket).download(id+'/'+file);
+  if(error||await data.slice(0,5).text()!=='%PDF-')throw new Error();
+  const url=URL.createObjectURL(data),a=document.createElement('a');
+  a.href=url;a.download='DORMEDS-'+file;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{this.toast('Could not download this report. Please retry.','error');}
+ finally{button.disabled=false;}
+};
+P.uploadLabReport=async function(form){
+ const panel=form.closest('[data-booking]'),file=form.elements.report.files[0],msg=form.querySelector('p'),btn=form.querySelector('button');
+ if(btn.disabled||!file)return;
+ btn.disabled=true;
+ try{
+  if(file.size>5242880||await file.slice(0,5).text()!=='%PDF-'){msg.textContent='Choose a valid PDF up to 5 MB.';return;}
+  if(!window.confirm('Share this PDF with the patient on this booking? Check the name and booking ID first.'))return;
+  msg.textContent='Uploading…';
+  const path=panel.dataset.booking+'/'+crypto.randomUUID()+'.pdf';
+  const {error}=await window.supabase.storage.from(bucket).upload(path,file,{contentType:'application/pdf',upsert:false,cacheControl:'0'});
+  if(error)throw error;
+  form.reset();msg.textContent='Report shared with the patient.';
+  await this.loadLabReports(panel);
+ }catch{msg.textContent='Upload failed. Check access and connection, then retry.';}
+ finally{btn.disabled=false;}
+};
+const labHistoryCard=b=>{
+ const c=b.service_centres||{},name=b.centre_name||c.name||'Partner laboratory';
+ const phone=b.centre_phone||c.phone||'',tel=phone.replace(/[^0-9+]/g,'');
+ const address=b.centre_address||c.address;
+ const coords=c.latitude!=null&&c.longitude!=null?c.latitude+','+c.longitude:null;
+ const query=coords||[name,address].filter(Boolean).join(', ');
+ const status=labStatus[b.status]||b.status;
+ const home=b.collection_method==='home',active=['pending_confirmation','accepted'].includes(b.status);
+ const time=[b.slot_start,b.slot_end].filter(Boolean).map(t=>t.slice(0,5)).join('–');
+ const date=b.appointment_date?new Date(b.appointment_date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'';
+ const items=Array.isArray(b.test_items)&&b.test_items.length?b.test_items:[{name:b.test_name,price:b.test_price}];
+ const paid=b.payment_status==='paid',due=paid||['cancelled','rejected'].includes(b.status)?'₹0':b.payment_status==='refunded'?'Refunded':money(b.total_charge);
+ return `<details class="dm-lab-record" data-record="${esc(b.id)}">
+  <summary>
+   <span class="dm-lab-line"><small>${esc(b.booking_code)}</small><b>${esc(status)}</b></span>
+   <strong>${esc(b.test_name)}</strong>
+   <span>${esc(name)} · ${home?'Home collection':'Lab visit'}</span>
+   <span>${esc(date)} · ${esc(time)} IST</span>
+   <span class="dm-lab-line"><b>${esc(money(b.total_charge))}</b><span class="dm-lab-open">View details</span></span>
+  </summary>
+  <div class="dm-lab-body">
+   <h4>Booking confirmation</h4>
+   <dl>${labRow('Booking ID',b.booking_code)}${labRow('Status',status)}${labRow('Booked on',formatStamp(b.created_at))}${labRow('Completed on',formatStamp(b.completed_at))}
+   ${labRow('Patient',b.patient_name)}${labRow('Mobile',b.patient_phone)}${home?labRow('Collection address',b.home_address)+labRow('Landmark',b.landmark):''}</dl>
+   <h4>${esc(name)}</h4>
+   <p>${esc(address||'Centre address unavailable')}</p><p>${esc(phone||'Contact number unavailable')}</p>
+   <div class="dm-care-actions">
+    ${/^\+?\d{7,15}$/.test(tel)?'<a class="btn btn-p btn-sm" href="tel:'+tel+'">Call lab</a>':''}
+    ${coords||address||b.centre_name||c.name?'<a class="btn btn-p btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&amp;query='+esc(encodeURIComponent(query))+'">Google Maps ↗</a>':''}
+   </div>
+   <h4>Tests & payment</h4>
+   <dl>${items.map(item=>labRow(esc(item.name),item.price==null?'Included in total':money(item.price))).join('')}
+   ${home?labRow('Collection fee',money(b.collection_fee)):''}
+   ${labRow('Total charge',money(b.total_charge))}${labRow('Payment method',b.payment_method?.replaceAll('_',' ')||(home?'Pay at home':'Pay at centre'))}
+   ${labRow('Payment status',b.payment_status)}${labRow('Amount due',due)}</dl>
+   ${b.status==='completed'?reportPanel(b):active?'<p>Reports appear here after the lab completes the booking and uploads the results.</p>':''}
+   ${active&&b.payment_status==='pending'?'<button class="btn btn-g btn-sm" onclick="A.cancelCareBooking(\'lab\',\''+esc(b.id)+'\')">Cancel booking</button>':''}
+   ${b.status==='rejected'?'<button class="btn btn-p btn-sm" onclick="location.hash=\'#/customer/labbook\'">Select another lab or slot</button>':''}
+  </div>
+ </details>`;
+};
 P.cLabBookings=function(){setTimeout(()=>this.loadCareCustomerBookings('lab'),0);return '<div class="c-home"><h2>My Laboratory Bookings</h2><div id="my-lab-bookings">Loading bookings…</div><button class="btn btn-p" onclick="location.hash=\'#/customer/labbook\'">Book another test</button></div>';};
 P.loadCareCustomerBookings=async function(kind=location.hash.includes('/lab-bookings')?'lab':'physio'){
  const root=document.getElementById(kind==='lab'?'my-lab-bookings':'my-physio-bookings');if(!root)return;
- const isLab=kind==='lab';
+ const isLab=kind==='lab',uid=this.user.id;
+ const request=root._request=(root._request||0)+1;
  const [{data:labs,error:labError},{data:physio,error:physioError},{data:reviews}]=await Promise.all([
-  isLab?window.supabase.from('lab_bookings').select('id,booking_code,test_name,patient_name,centre_id,collection_method,home_address,appointment_date,slot_start,slot_end,total_charge,status,payment_status,centre_name').eq('customer_id',this.user.id).order('created_at',{ascending:false}):Promise.resolve({data:[],error:null}),
+  isLab?window.supabase.from('lab_bookings').select('*,service_centres(name,address,phone,latitude,longitude)').eq('customer_id',this.user.id).order('created_at',{ascending:false}):Promise.resolve({data:[],error:null}),
   !isLab?window.supabase.from('physio_bookings').select('id,booking_code,centre_id,centre_name,therapy,status').eq('customer_id',this.user.id).eq('status','completed'):Promise.resolve({data:[],error:null}),
   window.supabase.from('service_centre_reviews').select('booking_id,booking_type').eq('customer_id',this.user.id)
  ]);
- if(!root.isConnected)return;
+ if(!root.isConnected||this.user?.id!==uid||root._request!==request)return;
  const rated=new Set((reviews||[]).map(r=>r.booking_type+':'+r.booking_id));
  const box=document.createElement('section');box.className='dm-care-card';
- let html=isLab?'<h3>🧪 My lab bookings</h3>'+(labError?'<p>'+esc(labError.message)+'</p>':(labs||[]).map(b=>'<article class="dm-care-card"><strong>'+esc(b.booking_code)+' · '+esc(b.test_name)+'</strong><p>'+esc(b.centre_name||'Partner lab')+' · '+(b.collection_method==='home'?'Home collection':'Lab visit')+'</p><p>'+esc(b.appointment_date)+' · '+esc(String(b.slot_start).slice(0,5))+'–'+esc(String(b.slot_end).slice(0,5))+'</p><p>'+esc(b.home_address||'Visit laboratory')+' · '+money(b.total_charge)+'</p><p>Status: '+esc(b.status)+' · Payment: '+esc(b.payment_status)+'</p>'+ (['pending_confirmation','accepted'].includes(b.status)&&b.payment_status==='pending'?'<button class="btn btn-g btn-sm" onclick="A.cancelCareBooking(\'lab\',\''+b.id+'\')">Cancel booking</button>':'')+(b.status==='rejected'?'<button class="btn btn-p btn-sm" onclick="location.hash=\'#/customer/labbook\'">Select another lab or slot</button>':'')+'</article>').join('')||'<p class="dm-care-muted">No lab bookings yet.</p>'):'';
+ const records=(labs||[]).filter(b=>b.customer_id===uid);
+ const current=records.filter(b=>['pending_confirmation','accepted'].includes(b.status));
+ const past=records.filter(b=>!current.includes(b));
+ const group=(title,rows)=>rows.length?'<h3>'+title+'</h3>'+rows.map(labHistoryCard).join(''):'';
+ let html=isLab?(labError?'<p>Could not load bookings. Please refresh to retry.</p>':
+ group('Current bookings',current)+group('Booking history',past)||'<p>No laboratory bookings yet.</p>'):'';
  html+='<hr/><h3>⭐ Rate a completed service</h3><p class="dm-care-muted">Only completed bookings can be rated. Ratings feed into centre comparisons.</p>';
  (physio||[]).forEach(b=>{if(!rated.has('physio:'+b.id))html+='<article class="dm-care-card"><strong>'+esc(b.centre_name)+' · '+esc(b.therapy)+'</strong><select class="inp" id="dm-review-rating-'+b.id+'"><option value="">Choose rating</option><option value="5">★★★★★ Excellent</option><option value="4">★★★★ Good</option><option value="3">★★★ Average</option><option value="2">★★ Poor</option><option value="1">★ Very poor</option></select><textarea class="inp" id="dm-review-text-'+b.id+'" rows="2" placeholder="Optional review" style="margin-top:8px"></textarea><button class="btn btn-p btn-sm" style="margin-top:8px" onclick="A.submitCareReview(\'physio\',\''+b.id+'\',\''+b.centre_id+'\')">Submit rating</button></article>';});
- (labs||[]).filter(b=>b.status==='completed').forEach(b=>{if(!rated.has('lab:'+b.id))html+='<article class="dm-care-card"><strong>'+esc(b.centre_name)+' · '+esc(b.test_name)+'</strong><select class="inp" id="dm-review-rating-'+b.id+'"><option value="">Choose rating</option><option value="5">★★★★★ Excellent</option><option value="4">★★★★ Good</option><option value="3">★★★ Average</option><option value="2">★★ Poor</option><option value="1">★ Very poor</option></select><textarea class="inp" id="dm-review-text-'+b.id+'" rows="2" placeholder="Optional review" style="margin-top:8px"></textarea><button class="btn btn-p btn-sm" style="margin-top:8px" onclick="A.submitCareReview(\'lab\',\''+b.id+'\',\''+b.centre_id+'\')">Submit rating</button></article>';});
- if(physioError)html+='<p>'+esc(physioError.message)+'</p>';box.innerHTML=html;if(!root.isConnected)return;const old=root.querySelector('[data-care-history]');if(old)old.remove();box.dataset.careHistory=kind;if(isLab)root.innerHTML='';root.appendChild(box);if(isLab){this._subscribePhysioNotifications();await this.loadCareNotifications(root);}
+ records.filter(b=>b.status==='completed').forEach(b=>{if(!rated.has('lab:'+b.id))html+='<article class="dm-care-card"><strong>'+esc(b.centre_name)+' · '+esc(b.test_name)+'</strong><select class="inp" id="dm-review-rating-'+b.id+'"><option value="">Choose rating</option><option value="5">★★★★★ Excellent</option><option value="4">★★★★ Good</option><option value="3">★★★ Average</option><option value="2">★★ Poor</option><option value="1">★ Very poor</option></select><textarea class="inp" id="dm-review-text-'+b.id+'" rows="2" placeholder="Optional review" style="margin-top:8px"></textarea><button class="btn btn-p btn-sm" style="margin-top:8px" onclick="A.submitCareReview(\'lab\',\''+b.id+'\',\''+b.centre_id+'\')">Submit rating</button></article>';});
+ if(physioError)html+='<p>'+esc(physioError.message)+'</p>';box.innerHTML=html;if(!root.isConnected)return;const old=root.querySelector('[data-care-history]');if(old)old.remove();box.dataset.careHistory=kind;const openId=root.querySelector('.dm-lab-record[open]')?.dataset.record;
+ if(isLab)root.innerHTML='';root.appendChild(box);if(isLab){
+ for(const row of box.querySelectorAll('.dm-lab-record'))if(row.dataset.record===openId)row.open=true;
+ this._subscribePhysioNotifications();await this.loadCareNotifications(root);}
 };
 
 })();

@@ -16,7 +16,7 @@ const val=id=>document.getElementById(id)?.value?.trim()||'';
 const error=(a,msg)=>a.toast(msg,'error');
 const oldBpt=P.cBptBook;
 P.cBptBook=function(stage){return stage==='therapy'||stage==='details'?this.cCareStage('physio',stage):oldBpt.call(this,stage);};
-P.cLabBook=function(stage){if(stage==='therapy'||stage==='details')return this.cCareStage('lab',stage);return '<div class="c-home"><h2>🧪 Book Laboratory Tests</h2><div class="dm-care-grid" style="margin:14px 0">'+['home','clinic'].map(v=>'<button class="card" style="padding:14px;border:2px solid '+(this._dmCareLabVisit===v?'var(--primary)':'var(--border)')+'" onclick="A.setLabCollection(\''+v+'\')">'+visit('lab',v)+'</button>').join('')+'</div>'+this._dmCarePanel('lab')+'<button class="btn btn-g" onclick="location.hash=\'#/customer/lab-bookings\'">My bookings</button></div>';};
+P.cLabBook=function(stage){if(stage==='therapy'||stage==='details')return this.cCareStage('lab',stage);return '<div class="c-home"><h2>🧪 Book Laboratory Tests</h2><div class="dm-care-grid" style="margin:14px 0">'+['home','clinic'].map(v=>'<button class="card" style="padding:14px;border:2px solid '+(this._dmCareLabVisit===v?'var(--primary)':'var(--border)')+'" onclick="A.setLabCollection(\''+v+'\')">'+visit('lab',v)+'</button>').join('')+'</div>'+this._dmCarePanel('lab')+'<button class="btn btn-p" onclick="location.hash=\'#/customer/lab-bookings\'">View My Bookings</button></div>';};
 P.cLabCheckout=function(){return this.cLabBook();};
 P.chooseCareCentre=function(kind,id){
  const c=(this._dmCareRows||[]).find(row=>row.id===id);
@@ -193,7 +193,7 @@ P.cancelCareBooking=async function(kind,id){
 P.isCentreNotice=n=>/^New (lab booking|physiotherapy) request$/i.test(n.title)||/^Patient cancelled booking /i.test(n.body);
 P.loadCareNotifications=async function(host){
  if(!host||!this.user?.id)return;
- const uid=this.user.id,el=host.querySelector('#care-notifications')||document.createElement('section');el.id='care-notifications';el.className='dm-care-card';if(!el.isConnected)host.prepend(el);
+ const uid=this.user.id,el=host.querySelector('#care-notifications')||document.createElement('section');el.id='care-notifications';el.className='dm-care-card';if(!el.isConnected){if(host.id==='my-lab-bookings')host.appendChild(el);else host.prepend(el);}
  let query=window.supabase.from('user_notifications').select('id,title,body,read_at,created_at').eq('user_id',uid);
  if(host.id==='my-physio-bookings')query=query.or('title.ilike.%physiotherapy%,body.ilike.%PHY-%');
  if(host.id==='my-lab-bookings')query=query.or('title.ilike.%lab%,body.ilike.%LAB-%');
