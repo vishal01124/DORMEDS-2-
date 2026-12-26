@@ -214,7 +214,7 @@
         <div class="card" style="padding:var(--s-4);margin-top:var(--s-4)">
           <h3>My Laboratory Bookings</h3>
           <p style="color:var(--text-secondary);font-size:var(--text-sm)">View appointments, charges and test reports.</p>
-          <button class="btn btn-p" style="margin-top:var(--s-3)" onclick="location.hash='#/customer/lab-bookings'">View My Bookings</button>
+          <button class="btn btn-p" style="margin-top:var(--s-3)" onclick="A.setLabReportMode(false)">View My Bookings</button> <button class="btn btn-p" style="margin-top:var(--s-3)" onclick="A.setLabReportMode(true)">My Lab Reports</button>
         </div>
       </div>`;
     },

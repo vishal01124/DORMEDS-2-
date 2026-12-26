@@ -19,3 +19,13 @@
 .dm-report form,.dm-report [data-files]{padding:0 14px 14px;display:grid;gap:10px;min-width:0;font-size:14px}
 .dm-report button,.dm-lab-body a{white-space:normal;text-align:center}
 #my-lab-bookings h3{margin:12px 0}
+.dm-report{padding:14px}
+.dm-report-head,.dm-report-file,.dm-lab-search{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dm-report-head h4{margin:0!important}
+.dm-report-test{margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px}
+.dm-report-test[hidden]{display:none}
+.dm-report-test [data-files],.dm-report-test form{padding:8px 0 0}
+.dm-report-ready{color:var(--text-primary);font-weight:600}
+.dm-report-file{border-top:1px solid var(--border);padding:8px 0}
+.dm-lab-search label{flex:1;min-width:180px}
+.dm-lab-search{margin:12px 0}
