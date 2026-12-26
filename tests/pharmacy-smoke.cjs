@@ -19,6 +19,10 @@ const app={innerHTML:''};
 a.viewCustomer(app,'home');
 assert.match(app.innerHTML,/Enable your location/);
 assert.equal(a.rendered,undefined);
+assert.match(app.innerHTML,/aria-modal="true"/);
+assert.match(app.innerHTML,/Enable device location/);
+assert.equal(options,undefined);
+a.requestPartnerLocation();
 assert.equal(options.maximumAge,0);
 failure({code:1});
 assert.match(status.textContent,/permission denied/);
@@ -41,7 +45,7 @@ console.log('Pharmacy GPS gate and migration contract checks passed.');
 
 const guest=new DormedsApp();guest._guestBrowsing=true;
 assert.equal(guest.ensurePartnerGps(app),false);
-failure({code:1});assert.match(status.textContent,/permission denied/);
+guest.requestPartnerLocation();failure({code:1});assert.match(status.textContent,/permission denied/);
 assert.equal(guest.ensurePartnerGps(app),false);
 guest.requestPartnerLocation();
 success({coords:{latitude:23,longitude:72,accuracy:40}});
@@ -51,3 +55,4 @@ const sql7=fs.readFileSync('supabase/migrations/202612200007_guest_pharmacy_disc
 assert.match(sql7,/auth.uid\(\) is not null and public.dormeds_profile_role\(\)/);
 assert.match(sql7,/to anon, authenticated/);
 assert.doesNotMatch(sql7,/grant (select|insert|update|delete)/i);
+

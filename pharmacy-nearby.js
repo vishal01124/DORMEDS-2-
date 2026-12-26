@@ -8,18 +8,72 @@
   const card = (title,body) => '<section class="card" style="padding:16px;margin:0 0 16px"><h3 style="margin-bottom:10px">'+title+'</h3>'+body+'</section>';
   const validGps = (g,user) => g && g.user===user && Date.now()-g.at<15*60*1000;
   const gpsIdentity = a => a.user?.id || (a._guestBrowsing ? 'guest' : null);
+  // Public preview only. No profile, order or location data is loaded behind the dialog.
+  const gpsGate=signedIn=>`
+    <div class="dm-locate">
+      <div class="dm-locate-preview" inert aria-hidden="true">
+        <header><b>✚ DORMEDS</b><span>My account</span></header>
+        <div class="dm-locate-search">⌕　 Search medicines and healthcare services</div>
+        <h2>Healthcare services</h2>
+        <div class="dm-locate-tiles"><div>Medicine delivery</div><div>Lab tests</div><div>Physiotherapy</div></div>
+        <h2>Shop by category</h2>
+        <div class="dm-locate-tiles"><div>Personal care</div><div>Nutrition</div><div>First aid</div></div>
+      </div>
+      <div class="dm-locate-nav" aria-hidden="true" inert><span>Home</span><span>Search</span><span>Orders</span><span>Profile</span></div>
+      <div class="dm-locate-overlay">
+        <section tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="dm-locate-title" aria-describedby="dm-locate-copy partner-gps-message" class="dm-locate-card">
+          <svg aria-hidden="true" width="128" height="106" viewBox="0 0 128 106" fill="none">
+            <circle cx="64" cy="52" r="50" fill="#eff6ff"/>
+            <circle cx="64" cy="52" r="41" stroke="#bfdbfe" stroke-dasharray="3 5"/>
+            <ellipse cx="64" cy="86" rx="26" ry="6" fill="#bfdbfe"/>
+            <ellipse cx="64" cy="86" rx="11" ry="3" fill="#93c5fd"/>
+            <path d="M64 85C57 78 36 56 36 41a28 28 0 1 1 56 0c0 15-21 37-28 44Z" fill="#2563eb"/>
+            <path d="M64 30v22M53 41h22" stroke="white" stroke-width="8" stroke-linecap="round"/>
+            <path d="M14 30h10m-5-5v10m84 29h10m-5-5v10" stroke="#60a5fa" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="99" cy="19" r="4" fill="#14b8a6"/>
+          </svg>
+          <h2 id="dm-locate-title">Enable your location</h2>
+          <p id="dm-locate-copy">Allow DORMEDS to find nearby pharmacies and show how far away they are.</p>
+          <p id="partner-gps-message" role="status"></p>
+          <button type="button" id="dm-locate-action" onclick="A.requestPartnerLocation()">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0v5m0 14v5M0 12h5m14 0h5"/></svg>
+            <span id="dm-locate-label">Enable device location</span>
+          </button>
+          <details><summary>How to enable location</summary>
+            <ol><li>Turn on Location Services in your device settings.</li><li>In browser settings, allow location for this site and enable precise location.</li><li>Return here and try again.</li></ol>
+          </details>
+          <footer><a href="staff.html#/portals">Staff portal</a>${signedIn?'<button type="button" onclick="A.logout()">Sign out</button>':''}</footer>
+        </section>
+      </div>
+    </div>`;
+  const gpsState=(message='',busy=false)=>{
+    const status=byId('partner-gps-message'),button=byId('dm-locate-action'),label=byId('dm-locate-label');
+    if(status)status.textContent=message;
+    if(button)button.disabled=busy;
+    if(label)label.textContent=busy?'Finding your location…':message?'Try again':'Enable device location';
+  };
   P.ensurePartnerGps=function(app){
     const identity=gpsIdentity(this);
     if(!identity)return false;
-    if (!validGps(this._partnerGps,identity)) {
-      if(this._partnerGps) this._partnerGpsAttemptUser=null;
+    if(validGps(this._partnerGps,identity))return true;
+    if(this._partnerGps||this._partnerGpsAttemptUser!==identity){
       this._partnerGps=null;
-      app.innerHTML='<div class="login"><div class="login-card"><div class="login-icon">📍</div><h2>Enable your location</h2><p class="login-sub">DORMEDS needs your current location to find pharmacies near you. Allow precise location in your browser and turn on device location.</p><p id="partner-gps-message" role="status"></p><button class="btn btn-p btn-block" onclick="A.requestPartnerLocation()">Allow location / retry</button><button class="btn btn-g btn-block" onclick="location.hash=\'#/portals\'">Staff / other portals</button>'+(this.user?'<button class="btn btn-g btn-block" onclick="A.logout()">Sign out</button>':'')+'<p style="font-size:12px;margin-top:12px">Your coordinates are used for distance search, not saved in your profile.</p></div></div>';
-      if (this._partnerGpsAttemptUser!==identity) { this._partnerGpsAttemptUser=identity; this.requestPartnerLocation(); }
-      else if (this._partnerGpsBusy) byId('partner-gps-message').textContent='Getting current location…';
-      return false;
-    }
-    return true;
+      this._partnerGpsBusy=false;
+      this._partnerGpsToken=(this._partnerGpsToken||0)+1;
+    }else if(byId('dm-locate-action'))return false;
+    this._partnerGpsAttemptUser=identity;
+    app.innerHTML=gpsGate(Boolean(this.user));
+    const button=byId('dm-locate-action');
+    button?.closest?.('section')?.focus({preventScroll:true});
+    if(this._partnerGpsBusy)gpsState('',true);
+    // Only request automatically when permission is already granted.
+    const token=this._partnerGpsToken;
+    navigator.permissions?.query?.({name:'geolocation'}).then(result=>{
+      if(token!==this._partnerGpsToken||button!==byId('dm-locate-action')||identity!==gpsIdentity(this))return;
+      if(result.state==='granted')this.requestPartnerLocation();
+      if(result.state==='denied')gpsState('Location permission denied. Allow location in your browser settings, then try again.');
+    }).catch(()=>{ /* The button works without the Permissions API. */ });
+    return false;
   };
   const viewCustomer=P.viewCustomer;
   P.viewCustomer=function(app,v,p){
@@ -31,13 +85,12 @@
   P.requestPartnerLocation=function(){
     if(this._partnerGpsBusy) return;
     const user=gpsIdentity(this);if(!user)return;
-    const message=byId('partner-gps-message');
-    const say=text=>{const e=byId('partner-gps-message');if(e)e.textContent=text;else this.toast(text,'info');};
+    const say=text=>gpsState(text);
     if(!navigator.geolocation || !window.isSecureContext){say('Location requires a supported browser on HTTPS.');return;}
     this._partnerGpsBusy=true;
     this._partnerGps=null;
     const token=this._partnerGpsToken=(this._partnerGpsToken||0)+1;
-    if(message)message.textContent='Getting current location…';
+    gpsState('',true);
     navigator.geolocation.getCurrentPosition(pos=>{
       if(token!==this._partnerGpsToken)return;
       this._partnerGpsBusy=false;
@@ -127,3 +180,4 @@
     if(!error)await this.viewSuperAdminPanel(byId('app'),'access');
   };
 })();
+
