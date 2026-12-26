@@ -38,6 +38,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="location.css?v=gps17" />
 </head>
 
 <body>
@@ -46,30 +47,37 @@
   <div id="modal-root"></div>
 
   <script src="data.js"></script>
-  <script src="app.js"></script>
-  <script src="services.js?v=20261219-2"></script>
-  <script src="services.js"></script>
+  <script src="app.js?v=category4"></script>
+  <script src="secure-auth.js?v=staff-email16"></script>
+  <script src="services.js?v=normal2"></script>
   <script src="admin.js"></script>
   <script src="bpt.js"></script>
-  <script src="superadmin.js"></script>
+  <script src="superadmin.js?v=staff-email16"></script>
   <script src="reminders.js"></script>
   <script src="upgrade.js"></script>
-<script src="nearby-centres.js?v=20261219-2"></script>
+  <script src="nearby-centres.js?v=20261220-1"></script>
+  <script src="physio-booking.js?v=lab-shared13"></script>
+  <script src="care-marketplace.js?v=theme14"></script>
+  <script src="booking-flow.js?v=review18"></script>
+  <script src="subscriptions.js?v=normal2"></script>
+  <script src="pharmacy-nearby.js?v=gps17"></script>
+  <script src="guest-customer.js?v=staff-email16"></script>
+  <script src="centre-registration.js?v=lab-shared13"></script>
 
   <script>
-    window.A = new DormedsApp();
-    A.adminRole = localStorage.getItem('dmed_admin_role') || null;
-    A.init();
+    window.startDormeds = function () {
+      window.A = new DormedsApp();
+      A.init();
+    };
   </script>
 
   <script type="module">
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
-
     const supabaseUrl = 'https://qnykfkkppeolnmahwtfz.supabase.co';
     const supabaseKey = 'sb_publishable_GkgFOJiLgjxr3Vn9oXIYPg_CF1pfvaS';
-
-    window.supabase = createClient(supabaseUrl, supabaseKey);
-    console.log('DORMEDS-2 Supabase initialized 🚀');
+    window.supabase = createClient(supabaseUrl, supabaseKey, { auth: { flowType: "pkce", detectSessionInUrl: true } });
+    console.log('DORMEDS Supabase initialized');
+    window.startDormeds?.();
   </script>
 
   <script>

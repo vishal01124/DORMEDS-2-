@@ -1,0 +1,35 @@
+name: DORMEDS feature static checks
+on:
+  push:
+    branches: [feature/secure-auth-booking-flow]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse JavaScript
+        run: for file in *.js; do node --check "$file" || exit 1; done
+      - name: Smoke test care module initialization
+        run: node tests/care-smoke.cjs
+
+      - name: Smoke test pharmacy location and discovery contract
+        run: node tests/pharmacy-smoke.cjs
+
+      - name: Smoke test guest route and login separation
+        run: node tests/guest-smoke.cjs
+
+      - name: Smoke test centre dashboard and login recovery
+        run: node tests/centre-login-smoke.cjs
+
+      - name: Smoke test centre onboarding contract
+        run: node tests/centre-registration-smoke.cjs
+
+      - name: Smoke test approval network recovery
+        run: node tests/centre-approval-recovery-smoke.cjs
+
+      - name: Smoke test category isolation and open physiotherapy appointments
+        run: node tests/physio-open-booking-smoke.cjs

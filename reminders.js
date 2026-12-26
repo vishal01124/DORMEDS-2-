@@ -10,8 +10,8 @@ Object.assign(DormedsApp.prototype, {
   // =====================================================
   _bootExtras() {
     // Check medicine reminders on load
-    if (this.user?.id === 'U1' || this.role === 'customer') {
-      const overdue = this.db.checkReminders('U1');
+    if (this.role === 'customer') {
+      const overdue = this.db.checkReminders(this.user?.id);
       overdue.forEach(r => {
         setTimeout(() => {
           this.toast(`💊 Reminder: Take ${r.medName} now! (${r.note || r.time})`, 'info');
@@ -23,7 +23,7 @@ Object.assign(DormedsApp.prototype, {
   },
 
   _updateNotifBadge() {
-    const count = this.db.unreadCount('U1');
+    const count = this.db.unreadCount(this.user?.id);
     const badges = document.querySelectorAll('.notif-badge-live');
     badges.forEach(b => {
       b.textContent = count;
@@ -35,7 +35,7 @@ Object.assign(DormedsApp.prototype, {
   // NOTIFICATION CENTER
   // =====================================================
   showNotificationPanel() {
-    const notifs = this.db.get('notifications').filter(n => n.userId === 'U1').reverse();
+    const notifs = this.db.get('notifications').filter(n => n.userId === this.user?.id).reverse();
     const unread = notifs.filter(n => !n.read).length;
 
     const typeColors = {
@@ -84,7 +84,7 @@ Object.assign(DormedsApp.prototype, {
   },
 
   markAllNotifsRead() {
-    this.db.markAllRead('U1');
+    this.db.markAllRead(this.user?.id);
     document.getElementById('modal-root').innerHTML = '';
     this._updateNotifBadge();
     this.toast('All notifications marked as read');
@@ -105,8 +105,8 @@ Object.assign(DormedsApp.prototype, {
   // LOYALTY POINTS
   // =====================================================
   cLoyalty() {
-    const balance = this.db.getLoyaltyBalance('U1');
-    const ledger = this.db.get('loyalty_ledger').filter(l => l.userId === 'U1').reverse();
+    const balance = this.db.getLoyaltyBalance(this.user?.id);
+    const ledger = this.db.get('loyalty_ledger').filter(l => l.userId === this.user?.id).reverse();
     const rupeeValue = Math.floor(balance / 10);
     const pct = Math.min(100, (balance % 100));
 
@@ -174,7 +174,7 @@ Object.assign(DormedsApp.prototype, {
   },
 
   redeemCoinsNow() {
-    const balance = this.db.getLoyaltyBalance('U1');
+    const balance = this.db.getLoyaltyBalance(this.user?.id);
     const redeemable = Math.floor(balance / 100) * 100;
     if (redeemable === 0) { this.toast('Not enough coins to redeem', 'warning'); return; }
     const savings = Math.floor(redeemable / 10);
@@ -192,7 +192,7 @@ Object.assign(DormedsApp.prototype, {
   },
 
   _confirmRedeemCoins(coins) {
-    const ok = this.db.redeemCoins('U1', coins);
+    const ok = this.db.redeemCoins(this.user?.id, coins);
     if (ok) {
       const discount = Math.floor(coins / 10);
       localStorage.setItem('dmed_coin_discount', discount);
@@ -206,7 +206,7 @@ Object.assign(DormedsApp.prototype, {
   // MEDICINE REMINDERS UI
   // =====================================================
   cReminders() {
-    const reminders = this.db.get('reminder_schedules').filter(r => r.userId === 'U1');
+    const reminders = this.db.get('reminder_schedules').filter(r => r.userId === this.user?.id);
     const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
     return `
@@ -260,7 +260,7 @@ Object.assign(DormedsApp.prototype, {
   },
 
   showAddReminderModal() {
-    const orders = this.db.get('orders').filter(o => o.uid === 'U1' && ['delivered','completed'].includes(o.status));
+    const orders = this.db.get('orders').filter(o => o.uid === this.user?.id && ['delivered','completed'].includes(o.status));
     const meds = [];
     orders.forEach(o => o.items.forEach(it => {
       if (!meds.find(m => m.id === it.mid)) {
@@ -328,7 +328,7 @@ Object.assign(DormedsApp.prototype, {
     if (!medName || !time) { this.toast('Fill all fields', 'error'); return; }
     const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
     this.db.add('reminder_schedules', {
-      id: 'RS' + Date.now(), userId: 'U1', medId, medName, medIcon,
+      id: 'RS' + Date.now(), userId: this.user?.id, medId, medName, medIcon,
       time, frequency: freq, daysOfWeek: days, enabled: true,
       note: note || '', createdAt: new Date().toISOString(), lastNotified: null
     });
@@ -353,7 +353,7 @@ Object.assign(DormedsApp.prototype, {
   // HEALTH PROFILE — Vitals Tracker
   // =====================================================
   cHealthProfile() {
-    const records = this.db.get('health_records').filter(r => r.userId === 'U1').reverse();
+    const records = this.db.get('health_records').filter(r => r.userId === this.user?.id).reverse();
     const bp = records.filter(r => r.type === 'blood_pressure');
     const sugar = records.filter(r => r.type === 'blood_sugar');
     const weight = records.filter(r => r.type === 'weight');
@@ -508,11 +508,11 @@ Object.assign(DormedsApp.prototype, {
       const sys = parseInt(document.getElementById('vital_sys')?.value);
       const dia = parseInt(document.getElementById('vital_dia')?.value);
       if (!sys || !dia) { this.toast('Enter both systolic and diastolic', 'error'); return; }
-      record = { id:'HR'+Date.now(), userId:'U1', type, systolic:sys, diastolic:dia, unit:'mmHg', recorded:now.toISOString().split('T')[0], note:note||'', ts:now.toISOString() };
+      record = { id:'HR'+Date.now(), userId:this.user?.id, type, systolic:sys, diastolic:dia, unit:'mmHg', recorded:now.toISOString().split('T')[0], note:note||'', ts:now.toISOString() };
     } else {
       const val = parseFloat(document.getElementById('vital_val')?.value);
       if (!val) { this.toast('Enter a value', 'error'); return; }
-      record = { id:'HR'+Date.now(), userId:'U1', type, value:val, unit:type==='blood_sugar'?'mg/dL':'kg', recorded:now.toISOString().split('T')[0], note:note||'', ts:now.toISOString() };
+      record = { id:'HR'+Date.now(), userId:this.user?.id, type, value:val, unit:type==='blood_sugar'?'mg/dL':'kg', recorded:now.toISOString().split('T')[0], note:note||'', ts:now.toISOString() };
     }
     this.db.add('health_records', record);
     document.getElementById('modal-root').innerHTML = '';
@@ -633,7 +633,7 @@ Object.assign(DormedsApp.prototype, {
     // Create a demo order
     const demoId = this.db.genId('DEMO');
     const demoOrder = {
-      id: demoId, uid: 'U1', uName: 'Rahul Sharma',
+      id: demoId, uid: this.user?.id, uName: this.user?.name || 'Customer',
       phId: 'P1', phName: 'MedPlus', dId: 'D1', dName: 'Ravi Kumar',
       status: 'pending',
       items: [

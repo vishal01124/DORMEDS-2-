@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="DORMEDS — India's smartest medicine delivery platform. Order medicines, upload prescriptions, and track delivery in real-time from nearby pharmacies." />
+  <meta name="keywords" content="medicine delivery, pharmacy, prescription, India, DORMEDS" />
+  <meta name="author" content="DORMEDS" />
+  <meta name="theme-color" content="#0A0A0F" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F8FAFF" media="(prefers-color-scheme: light)" />
+
+  <!-- PWA / Mobile App -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DORMEDS" />
+  <meta name="application-name" content="DORMEDS" />
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="DORMEDS — Staff Portal" />
+  <meta property="og:description" content="Order medicines from nearby pharmacies with real-time tracking & prescription verification." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="en_IN" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="DORMEDS — Fast Medicine Delivery" />
+  <meta name="twitter:description" content="India's smartest pharmacy delivery platform." />
+
+  <title>DORMEDS — Staff Portal</title>
+  <link rel="manifest" href="manifest.json"> 
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💊</text></svg>" />
+  <link rel="apple-touch-icon" href="logo.png" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="location.css?v=gps17" />
+</head>
+
+<body>
+  <div id="app"><div class="login"><div class="login-card"><h2>Opening DORMEDS Staff Portal…</h2><p>Checking secure connection. If this screen stays visible, refresh the page.</p><button class="btn btn-g btn-block" onclick="location.reload()">Refresh</button></div></div></div>
+  <div id="toast-container" class="toast-container"></div>
+  <div id="modal-root"></div>
+
+  <script>window.DORMEDS_STAFF_PORTAL = true;</script>
+  <script src="data.js"></script>
+  <script src="app.js?v=category4"></script>
+  <script src="secure-auth.js?v=staff-email16"></script>
+  <script src="services.js?v=normal2"></script>
+  <script src="admin.js"></script>
+  <script src="bpt.js"></script>
+  <script src="superadmin.js?v=staff-email16"></script>
+  <script src="reminders.js"></script>
+  <script src="upgrade.js"></script>
+  <script src="nearby-centres.js?v=20261220-1"></script>
+  <script src="physio-booking.js?v=lab-shared13"></script>
+  <script src="care-marketplace.js?v=theme14"></script>
+  <script src="booking-flow.js?v=review18"></script>
+  <script src="subscriptions.js?v=normal2"></script>
+  <script src="pharmacy-nearby.js?v=gps17"></script>
+  <script src="guest-customer.js?v=staff-email16"></script>
+  <script src="centre-registration.js?v=lab-shared13"></script>
+
+  <script>
+    window.startDormeds = function () {
+      window.A = new DormedsApp();
+      A.init();
+    };
+  </script>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+    const supabaseUrl = 'https://qnykfkkppeolnmahwtfz.supabase.co';
+    const supabaseKey = 'sb_publishable_GkgFOJiLgjxr3Vn9oXIYPg_CF1pfvaS';
+    window.supabase = createClient(supabaseUrl, supabaseKey, { auth: { flowType: "pkce", detectSessionInUrl: true } });
+    console.log('DORMEDS Supabase initialized');
+    window.startDormeds?.();
+  </script>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("service-worker.js")
+        .then(() => console.log("Service Worker Registered 🔥"))
+        .catch((err) => console.log("SW error:", err));
+    }
+  </script>
+</body>
+</html>
+

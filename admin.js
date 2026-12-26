@@ -33,7 +33,7 @@ Object.assign(DormedsApp.prototype, {
 
   enterAdminRole(role) {
     this.adminRole = role;
-    localStorage.setItem('dmed_admin_role', role);
+
     location.hash = `#/admin-${role}/home`;
   },
 
@@ -99,7 +99,7 @@ Object.assign(DormedsApp.prototype, {
 
   adminRoleSelect() {
     this.adminRole = null;
-    localStorage.removeItem('dmed_admin_role');
+
     this.viewAdminRoleSelect(document.getElementById('app'));
   },
 
