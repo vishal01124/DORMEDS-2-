@@ -50,5 +50,51 @@ for(const name of ['physio-booking.js','care-marketplace.js','booking-flow.js'])
  assert.doesNotMatch(create,/service_centre_slots|v_slot.capacity/);
  assert.match(sql,/pg_advisory_xact_lock/);assert.match(sql,/status='accepted' and b.slot_start<p_end/);
  assert.match(sql,/Physiotherapy appointment time changed/);assert.match(sql,/c.category='physio'/);assert.match(sql,/c.category='lab'/);
+ // Confirming or receiving payment alone never completes a care booking.
+ for(const [status,payment_status,expected] of [
+  ['pending_confirmation','pending','Pending confirmation'],
+  ['accepted','pending','Confirmed'],
+  ['accepted','paid','Confirmed'],
+  ['completed','pending','Payment pending'],
+  ['completed','failed','Payment failed'],
+  ['completed','refunded','Payment refunded'],
+  ['completed','paid','Completed'],
+  ['rejected','pending','Rejected'],
+  ['cancelled','pending','Cancelled']
+ ]){
+  assert.equal(a.careBookingStatus({status,payment_status}),expected);
+  assert.equal(a.isCareBookingComplete({status,payment_status}),expected==='Completed');
+ }
+ // Verify actual action dispatch independently of labels.
+ for(const kind of ['physio','lab']){
+  const update=kind==='physio'?a.updatePhysioRequest:a.updateCareLabRequest;
+  await update.call(a,'booking','accepted');
+  assert.equal(calls.at(-1).name,'set_'+kind+'_booking_status');
+  assert.equal(calls.at(-1).payload.p_status,'accepted');
+  const before=calls.length;
+  await update.call(a,'booking','completed');
+  assert.equal(calls.length,before);
+  await a.completeCareBooking(kind,'booking');
+  assert.equal(calls.at(-1).payload.p_status,'completed');
+  await (kind==='physio'?a.markPhysioPaymentPaid:a.markCareLabPaid).call(a,'booking');
+  assert.equal(calls.at(-1).name,'set_'+kind+'_payment_paid');
+ }
+ const completionSql=fs.readFileSync('supabase/migrations/202612260015_care_completion_payment.sql','utf8');
+ for(const kind of ['physio','lab']){
+  const split=completionSql.split('create or replace function public.set_'+kind+'_booking_status(')[1].split('$$;')[0];
+  assert.match(split,/p_status='accepted' then '[^']+ booking confirmed'/);
+  assert.match(split,/v_booking.payment_status='paid' then '[^']+ booking completed'/);
+  assert.match(split,/Only accepted (appointments|lab bookings) can be completed/);
+  assert.match(split,/dormeds_centre_authorized/);
+  assert.match(split,/for update of b/);
+  const paid=completionSql.split('create or replace function public.set_'+kind+'_payment_paid(')[1].split('$$;')[0];
+  assert.match(paid,/payment_status='pending' and b.status in \('accepted','completed'\)/);
+  assert.match(paid,/v_booking.status='completed' then '[^']+ booking completed'/);
+  assert.match(paid,/dormeds_centre_authorized/);
+ }
+ assert.match(completionSql,/as restrictive for insert to authenticated/);
+ assert.equal((completionSql.match(/b.status='completed' and b.payment_status='paid'/g)||[]).length,2);
+ console.log('Booking confirmation, service/payment completion, review gating and SQL contract checks passed.');
  console.log('Category isolation, automatic appointment requests, rescheduling dispatch and SQL contract checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

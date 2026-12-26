@@ -9,6 +9,26 @@
     _dmPhysioSlot: null,
     _dmPhysioSlots: [],
 
+    // Service delivery and payment are separate state transitions.
+    isCareBookingComplete(booking) {
+      return booking?.status==='completed' && booking?.payment_status==='paid';
+    },
+
+    careBookingStatus(booking) {
+      switch (booking?.status) {
+        case 'pending_confirmation': return 'Pending confirmation';
+        case 'accepted': return 'Confirmed';
+        case 'rejected': return 'Rejected';
+        case 'cancelled': return 'Cancelled';
+        case 'completed':
+          if (this.isCareBookingComplete(booking)) return 'Completed';
+          if (booking.payment_status==='failed') return 'Payment failed';
+          if (booking.payment_status==='refunded') return 'Payment refunded';
+          return 'Payment pending';
+        default: return 'Status unavailable';
+      }
+    },
+
     cBptBook(stage) {
       if (stage !== 'details') {
         this._dmPhysioVisitType = this._dmPhysioVisitType || 'home';
@@ -213,7 +233,7 @@
       if(error){root.textContent=error.message;return;}
       root.innerHTML=(data||[]).map(b=>`
         <div class="card" style="padding:var(--s-4);margin:var(--s-3) 0">
-          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${b.status==='accepted'?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(b.status.replaceAll('_',' '))}</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${(b.status==='accepted'||this.isCareBookingComplete(b))?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(this.careBookingStatus(b))}</span></div>
           <p><strong>${esc(b.centre_name)}</strong> · ${esc(b.centre_phone||'')}</p><p>${esc(b.therapy)} · ${b.visit_type==='home'?'Home Visit':'Clinic Visit'}</p>
           <p>${esc(b.appointment_date)} · ${esc(String(b.slot_start||'').slice(0,5))}–${esc(String(b.slot_end||'').slice(0,5))}</p>
           <p>Payment: ${esc(b.payment_status)} · ${b.charge==null?'Charge to be confirmed':'₹'+b.charge}</p>
@@ -272,7 +292,7 @@
         </nav>
         ${isPhysio&&!editing?`<h2>Physiotherapy booking requests</h2>${error?'<p class="badge badge-e">Unable to load requests</p>':(bookings||[]).map(b=>`
           <div class="card" style="padding:var(--s-4);margin:var(--s-3) 0">
-            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${b.status==='accepted'?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(b.status)}</span></div>
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(b.booking_code)}</strong><span class="badge ${(b.status==='accepted'||this.isCareBookingComplete(b))?'badge-s':b.status==='rejected'?'badge-e':'badge-w'}">${esc(this.careBookingStatus(b))}</span></div>
             <p><strong>${esc(b.patient_name)}</strong> · ${esc(b.patient_phone)} ${b.patient_age?'· '+b.patient_age+' yrs':''}</p>
             <p>${esc(b.therapy)} · ${b.visit_type==='home'?'Home Visit':'Clinic Visit'}</p>
             <p>${esc(b.appointment_date)} · ${esc(String(b.slot_start||'').slice(0,5))}–${esc(String(b.slot_end||'').slice(0,5))}</p>
@@ -293,9 +313,10 @@
     },
 
     async updatePhysioRequest(id,status) {
+      if(!['accepted','rejected'].includes(status))return this.toast('Invalid booking decision.','error');
       const {error}=await window.supabase.rpc('set_physio_booking_status',{p_booking_id:id,p_status:status});
       if(error){this.toast(error.message,'error');return;}
-      this.toast('Booking '+status+'. Patient notification created.','success');
+      this.toast(status==='accepted'?'Booking confirmed. Patient notification created.':'Booking rejected. Patient notification created.','success');
       this.viewServiceCentreBookings(document.getElementById('app'));
     },
 
