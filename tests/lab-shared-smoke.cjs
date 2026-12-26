@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 class DormedsApp {toast(m){this.message=m;}}
 const form={querySelector:()=>({}),email:'sample@example.org',password:'example-only'};
 const nodes={},home={};
-const document={getElementById:id=>nodes[id]??={scrollIntoView(){}},querySelector:()=>home};
+const document={getElementById:id=>id==='care-validation'?null:(nodes[id]??={scrollIntoView(){}}),querySelector:()=>home};
 const location={origin:'https://example.org',pathname:'/index.html'};
 let signup,reset;
 const sb={auth:{signUp:async()=>signup,resetPasswordForEmail:async(email,options)=>{reset={email,...options};return {};},
@@ -41,9 +41,10 @@ for(const name of ['secure-auth','guest-customer','centre-registration','booking
   a.toggleLabTest(1,true);a.continueLabTests();
   assert.match(a.cCareStage('lab','details'),/CBC, TSH/);
   const d='2099-01-01',price=visit==='home'?450.25:375.25;
-  for(const [k,v] of Object.entries({date:d,name:'Test',phone:'9000000000',address:'Test street',pin:'380001'}))document.getElementById('care-'+k).value=v;
+  for(const [k,v] of Object.entries({date:d,name:'Test',phone:visit==='home'?'+91 90000 00000':'9000000000',address:'Test street',pin:'380001'}))document.getElementById('care-'+k).value=v;
   a._bookingSlotDate=d;a._bookingSlot={slot_start:'10:00',slot_end:'10:30'};
   a.reviewCareBooking();assert.equal(a._bookingDraft.charge,price);
+  assert.equal(a._bookingDraft.payload.p_patient_phone,'+919000000000');
   assert.match(nodes['care-review'].innerHTML,/CBC.*TSH/);
   let calls=0;sb.rpc=async(name,p)=>{calls++;assert.equal(name,'confirm_lab_tests');assert.deepEqual([...p.p_service_ids],['a','b']);assert.equal(p.p_expected_charge,price);return {data:{booking_code:'LAB-1',total_charge:price}};};
   home.innerHTML='';await a.submitReviewedBooking();assert.equal(calls,1);assert.match(home.innerHTML,/LAB-1/);
