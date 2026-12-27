@@ -33,3 +33,6 @@ jobs:
 
       - name: Smoke test category isolation and open physiotherapy appointments
         run: node tests/physio-open-booking-smoke.cjs
+
+      - name: Smoke test live medicine comparison and staff prices
+        run: node tests/medicine-comparison-smoke.cjs

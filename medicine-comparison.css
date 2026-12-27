@@ -1,0 +1,32 @@
+/* DORMEDS pharmacy comparison: adaptive, distinct blue healthcare cards. */
+.dm-compare{color:var(--text-primary);margin:0 0 24px}
+.dm-compare h2,.dm-compare h3,.dm-compare p{margin:0}
+.dm-compare-search{display:flex;gap:8px;margin:12px 0}
+.dm-compare-search input{flex:1;min-width:0;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border);border-radius:12px;padding:12px;font:inherit}
+.dm-compare-search .btn{flex-shrink:0}
+.dm-compare-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dm-compare-note{font-size:13px;color:var(--text-secondary);line-height:1.5;margin:10px 0!important}
+.dm-compare-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
+.dm-compare-tools button{background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);padding:9px 12px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer}
+.dm-compare-tools button[aria-pressed=true]{background:#185bd7;color:white;border-color:#185bd7}
+.dm-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.dm-pharmacy-card{min-width:0;border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--bg-card);display:flex;flex-direction:column}
+.dm-pharmacy-cover{background:linear-gradient(125deg,#0b367c,#1c73d7);color:white;min-height:108px;padding:14px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.dm-pharmacy-symbol{width:55px;height:55px;border-radius:15px;background:rgba(255,255,255,.15);display:grid;place-items:center;font-size:36px;font-weight:700;line-height:1}
+.dm-pharmacy-tag{background:#e5f7ee;color:#116642;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
+.dm-pharmacy-tag.closed{background:#fff3d5;color:#805100}
+.dm-pharmacy-body{padding:13px;display:flex;flex-direction:column;gap:8px;flex:1}
+.dm-pharmacy-body h3{font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.dm-pharmacy-address{font-size:12px;color:var(--text-secondary);overflow-wrap:anywhere}
+.dm-pharmacy-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;font-weight:650}
+.dm-pharmacy-meta span{padding:6px 8px;background:var(--bg-surface);border-radius:7px}
+.dm-pharmacy-items{border-top:1px solid var(--border);margin-top:3px}
+.dm-pharmacy-item{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.dm-pharmacy-item strong{font-size:13px;overflow-wrap:anywhere}
+.dm-pharmacy-price{text-align:right;flex-shrink:0;max-width:52%;font-size:13px;font-weight:700}
+.dm-pharmacy-pack{display:block;font-size:11px;font-weight:400;color:var(--text-secondary);overflow-wrap:anywhere}
+.dm-pharmacy-actions{margin-top:auto;display:flex;gap:8px}
+.dm-pharmacy-actions a{flex:1;text-align:center;justify-content:center}
+.dm-compare-empty{padding:18px;border:1px solid var(--border);border-radius:14px;background:var(--bg-card);line-height:1.55}
+@media(max-width:520px){.dm-compare-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.dm-pharmacy-body{padding:10px}.dm-pharmacy-body h3{font-size:15px}.dm-pharmacy-cover{min-height:88px;padding:10px}.dm-pharmacy-symbol{width:40px;height:40px;font-size:27px}.dm-pharmacy-tag{font-size:10px;padding:5px 6px}.dm-pharmacy-item{flex-direction:column;gap:3px}.dm-pharmacy-price{text-align:left;max-width:100%}.dm-pharmacy-actions .btn{font-size:12px;padding:8px}.dm-compare-search .btn{padding:10px 12px}}
+@media(max-width:370px){.dm-compare-grid{grid-template-columns:1fr}}
