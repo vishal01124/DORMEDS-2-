@@ -36,3 +36,8 @@ jobs:
 
       - name: Smoke test live medicine comparison and staff prices
         run: node tests/medicine-comparison-smoke.cjs
+
+      - name: Test pharmacy onboarding in isolated PostgreSQL
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dormeds-db-test" --no-audit --no-fund --save-exact @electric-sql/pglite@0.6.4
+          NODE_PATH="$RUNNER_TEMP/dormeds-db-test/node_modules" node tests/pharmacy-registration-db.cjs
