@@ -41,3 +41,6 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/dormeds-db-test" --no-audit --no-fund --save-exact @electric-sql/pglite@0.6.4
           NODE_PATH="$RUNNER_TEMP/dormeds-db-test/node_modules" node tests/pharmacy-registration-db.cjs
+
+      - name: Test partner removal and delivery approval in isolated PostgreSQL
+        run: NODE_PATH="$RUNNER_TEMP/dormeds-db-test/node_modules" node tests/partner-management-db.cjs
