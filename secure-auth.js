@@ -88,6 +88,10 @@
         this.user = null; this.role = null; this.adminRole = null;
         return null;
       }
+      // Staff-only accounts cannot enter private customer views. Centre accounts retain their customer projection.
+      if(window.DORMEDS_STAFF_PORTAL!==true && profile.role!=='customer'){
+        this.user=null;this.role=null;this.adminRole=null;return null;
+      }
       this._centreOnboardingHint=user.user_metadata?.dormeds_onboarding==='centre'; // navigation hint only, never authorization
       this.user = {
         id: user.id, name: safeName(profile.full_name || user.user_metadata?.full_name || user.user_metadata?.name),
@@ -115,7 +119,8 @@
         if(centreIntent){if(typeof history!=='undefined')history.replaceState(null,'',location.pathname+'#/login/service-centre');this._centreAuthMode='login';this.viewCentreEmailLogin(app);const msg=document.getElementById('centre-auth-message');if(msg)msg.textContent='Email link could not restore a session. If email is verified, sign in with your password. Otherwise resend verification.';return;}
         this.viewStaffStatus('Sign-in or email verification could not finish','Check the Supabase redirect URL, then return to staff sign-in and try again.',true);return;
       }}
-      if(!staffSite&&staffHash){this.openStaffPortal(hash);return;}
+      // Customer entry is an allowlist: staff and unknown URLs stay in the customer app.
+      if(!staffSite && (staffHash || !/^#\/(?:$|customer(?:\/|$)|login\/customer(?:\/|$)|reset-password(?:\/|$))/.test(hash))){location.hash='#/customer/home';return;}
       if(staffSite&&/^#\/(?:customer|login\/customer|reset-password)(?:\/|$)/.test(hash)){this.openCustomerPortal();return;}
       if (hash.startsWith('#/super-admin')) {
         const [,, view] = hash.split('/');
@@ -410,7 +415,6 @@
 
     otpNav() {},
     async logout() {
-      const staff=this.role && this.role!=='customer';
       this._customerReturn=null;
       await window.supabase?.auth?.signOut();
       for (const key of ['_physioNotifyChannel','_centreBookingChannel','_careLabChannel']) { if(this[key]) { await window.supabase?.removeChannel(this[key]); this[key]=null; } }
@@ -418,7 +422,7 @@
       localStorage.removeItem('dmed_user');localStorage.removeItem('dmed_role');localStorage.removeItem('dmed_admin_role');
       this.user = null; this.role = null; this.adminRole = null;
       this._authMode = 'login';
-      location.hash = (window.DORMEDS_STAFF_PORTAL||staff)?'#/portals':'#/';
+      location.hash = window.DORMEDS_STAFF_PORTAL?'#/portals':'#/';
     }
   });
 })();

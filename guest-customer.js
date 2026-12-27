@@ -35,10 +35,7 @@
   P.saveItem=function(){if(this._guestBrowsing){location.hash='#/customer/profile';return;}return save.apply(this,arguments);};
   P.validateAndCheckout=function(){if(this._guestBrowsing){location.hash='#/customer/checkout';return;}return checkout.apply(this,arguments);};
   P.logout=function(){this._guestCart=[];this.cart=[];return logout.apply(this,arguments);};
-  // Staff portal is a separate entry point, with the same Supabase session and approved roles.
-  P.openStaffPortal=function(hash='#/portals'){
-    const url=new URL('staff.html',location.href);url.hash=hash;location.assign(url.href);
-  };
+  // Dedicated staff site owns staff navigation; this entry has no staff link.
   P.openCustomerPortal=function(){
     const url=new URL('index.html',location.href);url.hash='#/customer/home';location.assign(url.href);
   };
