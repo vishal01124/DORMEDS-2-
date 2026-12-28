@@ -15,16 +15,15 @@
     const min=Math.ceil((15+dist(p)*1.35/18*60)/5)*5;
     return [min,min+10];
   };
-  const phoneLink = p => /^[+]?[0-9]{10,15}$/.test(String(p.phone))?'tel:'+p.phone:null;
-  const directions = p => 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.name+' '+p.address);
+
   const card=p=>{
-    const t=eta(p),phone=phoneLink(p);
+    const t=eta(p);
     return `<article class="dm-pharmacy-card">
       <div class="dm-pharmacy-cover"><span class="dm-pharmacy-symbol" aria-hidden="true">✚</span><span class="dm-pharmacy-tag ${p.open_now?'':'closed'}">${p.open_now?'Reported open':'Closed / unknown'}</span></div>
       <div class="dm-pharmacy-body"><h3>${esc(p.name)}</h3><p class="dm-pharmacy-address">${esc(p.address)}</p>
       <div class="dm-pharmacy-meta"><span>📍 ${esc(p.distance_km)} km</span><span>⏱ ${t?'Est. '+t.join('–')+' min':'ETA unavailable'}</span></div>
       <div class="dm-pharmacy-items">${p.items.map(i=>`<div class="dm-pharmacy-item"><div><strong>${esc(i.medicine_name)}</strong><span class="dm-pharmacy-pack">Stock reported</span></div><div class="dm-pharmacy-price">${priceKnown(i)?esc(money(i.price))+'<span class="dm-pharmacy-pack">per '+esc(i.pack_label)+'</span>':'Price on enquiry'}</div>${p.open_now&&priceKnown(i)?`<button type="button" class="btn btn-p btn-sm" data-pharmacy="${esc(p.id)}" data-medicine="${esc(i.medicine_name)}" onclick="A.chooseLiveMedicine(this)">Add to live request</button>`:''}</div>`).join('')}</div>
-      <div class="dm-pharmacy-actions">${phone?`<a class="btn btn-p btn-sm" href="${esc(phone)}">Call</a>`:''}<a class="btn btn-g btn-sm" target="_blank" rel="noopener noreferrer" href="${esc(directions(p))}">Map</a></div></div>
+      <div class="dm-pharmacy-actions"><span class="dm-compare-note">Contact unlocks after order confirmation.</span></div></div>
     </article>`;
   };
   const shell=q=>`<section class="dm-compare">
@@ -125,7 +124,7 @@
       '<div class="dm-compare-tools" role="group" aria-label="Sort and filter pharmacies">'+filters.map(([key,label])=>'<button type="button" aria-pressed="'+(filter===key)+'" onclick="A.renderMedicineComparison(\''+key+'\')">'+esc(label)+'</button>').join('')+'</div>'+
       (filter==='price'?'<p class="dm-compare-note">Pack sizes and medicine variants may differ; compare the exact product and pack before buying.</p>':'')+
       (list.length?'<div class="dm-compare-grid">'+list.map(card).join('')+'</div>':'<div class="dm-compare-empty"><strong>No '+(filter==='open'?'open ':'')+'partner pharmacies reporting matching stock.</strong><p class="dm-compare-note">Try the exact brand, strength, or a different search. This does not mean the medicine is unavailable everywhere.</p></div>')+
-      '<p class="dm-compare-note">Only approved DORMEDS partners with stock reported in the last 24 hours. Prices are pharmacy-reported per listed pack, not including delivery fees. Distances are straight-line; times are rough estimates, not a delivery promise. Confirm stock, prescription requirements and charges with the pharmacy.</p>';
+      '<p class="dm-compare-note">Only approved DORMEDS partners with stock reported in the last 24 hours. Prices are pharmacy-reported per listed pack, not including delivery fees. Distances are straight-line; times are rough estimates, not a delivery promise. Stock, prescription requirements and charges are confirmed through the order process.</p>';
   };
   // Staff inventory: legacy stock is preserved and may be edited to add the missing price/pack.
   const oldStaff=P.loadPartnerStaff;
