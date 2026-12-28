@@ -400,7 +400,7 @@
         const profile = await this._refreshAuthenticatedProfile();
         const expectedRole = role === 'service-centre' ? 'service_centre' : role;
         if (!profile || profile.role !== expectedRole) {
-          await window.supabase.auth.signOut();
+          await window.supabase.auth.signOut({scope:'local'});
           throw new Error('This mobile number is not approved for the selected portal. Ask Super Admin to provision or approve your account.');
         }
         this.toast('Secure login successful.', 'success');
@@ -416,7 +416,7 @@
     otpNav() {},
     async logout() {
       this._customerReturn=null;
-      await window.supabase?.auth?.signOut();
+      await window.supabase?.auth?.signOut({scope:'local'});
       for (const key of ['_physioNotifyChannel','_centreBookingChannel','_careLabChannel']) { if(this[key]) { await window.supabase?.removeChannel(this[key]); this[key]=null; } }
       this._bookingDraft=null; this._bookingChoice=null; this._dmCareRows=[]; this._dmNearbySelected={};
       localStorage.removeItem('dmed_user');localStorage.removeItem('dmed_role');localStorage.removeItem('dmed_admin_role');
