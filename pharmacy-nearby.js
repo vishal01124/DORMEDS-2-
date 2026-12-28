@@ -210,10 +210,10 @@
       const matched=list.filter(p=>p.open_now&&(!medicine||p.stock_reported));
       const status=data.radius_km===4?'Showing pharmacies within 4 km.':'No '+(medicine?'open pharmacy reporting this exact medicine':'confirmed open pharmacy')+' within 4 km. Search expanded to '+data.radius_km+' km.';
       root.innerHTML='<p style="font-size:13px;margin:8px 0">'+esc(status)+(g.source==='manual'?' Using your selected location.':' GPS accuracy ~'+Math.round(g.accuracy)+' m.')+' Distances are straight-line estimates.</p>'+
-      (!matched.length?'<p style="color:var(--warning)">'+(medicine?'No open partner reports fresh stock for this exact medicine.':'No confirmed open partner found.')+' Call to confirm; do not assume medicine is unavailable everywhere.</p>':'')+
+      (!matched.length?'<p style="color:var(--warning)">'+(medicine?'No open partner reports fresh stock for this exact medicine.':'No confirmed open partner found.')+' Availability is not guaranteed; do not assume medicine is unavailable everywhere.</p>':'')+
       (!list.length?'<p>No matching approved partner pharmacies are listed. The DORMEDS partner network may not yet cover your area.</p>':'')+
-      list.map(p=>'<article class="ph-opt" style="cursor:default;display:flex;align-items:flex-start;gap:12px;margin:8px 0"><div class="ph-info" style="flex:1"><strong>'+esc(p.name)+'</strong><div>'+esc(p.address)+'</div><small>'+esc(p.distance_km)+' km · '+(p.open_now?'Reported open':'Closed / open status unconfirmed')+'</small>'+(medicine?'<div><small>'+ (p.stock_reported?'Exact stock reported in last 24 hours':'Stock not confirmed')+'</small></div>':'')+'</div><a class="btn btn-g btn-sm" href="tel:'+esc(p.phone)+'">Call</a></article>').join('')+
-      '<small>Only approved DORMEDS partners. Open status expires after 12 hours; stock reports expire after 24 hours. Confirm directly before travel.</small>';
+      list.map(p=>'<article class="ph-opt" style="cursor:default;display:flex;align-items:flex-start;gap:12px;margin:8px 0"><div class="ph-info" style="flex:1"><strong>'+esc(p.name)+'</strong><div>'+esc(p.address)+'</div><small>'+esc(p.distance_km)+' km · '+(p.open_now?'Reported open':'Closed / open status unconfirmed')+'</small>'+(medicine?'<div><small>'+ (p.stock_reported?'Exact stock reported in last 24 hours':'Stock not confirmed')+'</small></div>':'')+'</div></article>').join('')+
+      '<small>Only approved DORMEDS partners. Open status expires after 12 hours; stock reports expire after 24 hours. Pharmacy contact unlocks only after order confirmation.</small>';
     }catch(e){if(root===byId('partner-pharmacy-results')&&request===this._partnerSearchId)root.textContent='Could not load pharmacies. Check your connection and retry.';}
   };
   const home=P.cHome;
