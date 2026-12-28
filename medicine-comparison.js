@@ -11,7 +11,7 @@
   // Heuristic only: 15 min preparation, ~18 km/h, road approximation 1.35 x straight-line.
   // Round to 5 minutes and give a range. Do not show an ETA for a closed pharmacy.
   const eta = p => {
-    if(!p.open_now || !Number.isFinite(dist(p)) || dist(p)<0) return null;
+    if(!p.open_now || !Number.isFinite(dist(p)) || dist(p)<0 || dist(p)>20) return null;
     const min=Math.ceil((15+dist(p)*1.35/18*60)/5)*5;
     return [min,min+10];
   };
@@ -22,7 +22,7 @@
     return `<article class="dm-pharmacy-card">
       <div class="dm-pharmacy-cover"><span class="dm-pharmacy-symbol" aria-hidden="true">✚</span><span class="dm-pharmacy-tag ${p.open_now?'':'closed'}">${p.open_now?'Reported open':'Closed / unknown'}</span></div>
       <div class="dm-pharmacy-body"><h3>${esc(p.name)}</h3><p class="dm-pharmacy-address">${esc(p.address)}</p>
-      <div class="dm-pharmacy-meta"><span>📍 ${esc(p.distance_km)} km</span><span>⏱ ${t?'Est. '+t.join('–')+' min':'ETA unavailable'}</span></div>
+      <div class="dm-pharmacy-meta"><span>📍 ${esc(p.distance_km)} km</span><span>⏱ ${t?'Est. '+t.join('–')+' min':dist(p)>20?'Call to confirm delivery area':'ETA unavailable'}</span></div>
       <div class="dm-pharmacy-items">${p.items.map(i=>`<div class="dm-pharmacy-item"><div><strong>${esc(i.medicine_name)}</strong><span class="dm-pharmacy-pack">Stock reported</span></div><div class="dm-pharmacy-price">${priceKnown(i)?esc(money(i.price))+'<span class="dm-pharmacy-pack">per '+esc(i.pack_label)+'</span>':'Price on enquiry'}</div></div>`).join('')}</div>
       <div class="dm-pharmacy-actions">${phone?`<a class="btn btn-p btn-sm" href="${esc(phone)}">Call</a>`:''}<a class="btn btn-g btn-sm" target="_blank" rel="noopener noreferrer" href="${esc(directions(p))}">Map</a></div></div>
     </article>`;
@@ -124,8 +124,8 @@
       '<p class="dm-compare-note">'+esc(locationNote)+' · '+(state.g.source==='manual'?'Selected location':'Device location')+'</p>'+
       '<div class="dm-compare-tools" role="group" aria-label="Sort and filter pharmacies">'+filters.map(([key,label])=>'<button type="button" aria-pressed="'+(filter===key)+'" onclick="A.renderMedicineComparison(\''+key+'\')">'+esc(label)+'</button>').join('')+'</div>'+
       (filter==='price'?'<p class="dm-compare-note">Pack sizes and medicine variants may differ; compare the exact product and pack before buying.</p>':'')+
-      (list.length?'<div class="dm-compare-grid">'+list.map(card).join('')+'</div>':'<div class="dm-compare-empty"><strong>No '+(filter==='open'?'open ':'')+'partner pharmacies reporting matching stock.</strong><p class="dm-compare-note">No matching stock was reported for this search within the selected radius. Check the medicine name and strength, try another search, or change your location. Stock reports expire after 24 hours.</p></div>')+
-      '<p class="dm-compare-note">Only approved DORMEDS partners with stock reported in the last 24 hours. Prices are pharmacy-reported per listed pack, not including delivery fees. Distances are straight-line; times are rough estimates, not a delivery promise. Confirm stock, prescription requirements and charges with the pharmacy.</p>';
+      (list.length?'<div class="dm-compare-grid">'+list.map(card).join('')+'</div>':'<div class="dm-compare-empty"><strong>No '+(filter==='open'?'open ':'')+'partner pharmacies reporting matching stock.</strong><p class="dm-compare-note">No matching stock was reported within '+esc(state.radius)+' km of your selected location. Check the medicine name and strength, try another search, or change your location. Stock reports expire after 24 hours.</p></div>')+
+      '<p class="dm-compare-note">Only approved DORMEDS partners with stock reported in the last 24 hours. Prices are pharmacy-reported per listed pack, not including delivery fees. For distant pharmacies, confirm delivery coverage directly. Distances are straight-line; times are rough estimates, not a delivery promise. Confirm stock, prescription requirements and charges with the pharmacy.</p>';
   };
   // Staff inventory: legacy stock is preserved and may be edited to add the missing price/pack.
   const oldStaff=P.loadPartnerStaff;
