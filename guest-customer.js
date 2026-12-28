@@ -43,7 +43,7 @@
     app.innerHTML='<div class="landing"><div class="land-content anim-up"><div class="land-logo"><img src="assets/logo.png" class="logo-img" alt="DORMEDS"></div><h1>DORMEDS <span class="hl">Staff Portal</span></h1><p class="land-sub">For approved pharmacy, delivery, centre and administrative staff only.</p>'+ (profile?.role==='customer'?'<p class="card" style="padding:12px">For Centre Admin access, choose Centre Admin or Register / Check my request below. Other staff accounts require Super Admin approval.</p><button class="btn btn-g btn-block" onclick="A.staffPortalSignOut()">Sign out</button>':'')+'<div class="roles">'+[['pharmacy','🏪','Pharmacy'],['delivery','🚴','Delivery Partner'],['service-centre','🏥','Centre Admin'],['admin','⚙️','Staff Admin']].map(([role,icon,label])=>'<div class="role-c" onclick="location.hash=\'#/login/'+role+'\'"><span class="rc-icon">'+icon+'</span><h3>'+label+'</h3><p>Email &amp; password</p></div>').join('')+'<div class="role-c" onclick="location.hash=\'#/super-admin\'"><span class="rc-icon">🔐</span><h3>Super Admin</h3><p>Owner login</p></div></div><button class="btn btn-g btn-block" onclick="A.openCustomerPortal()">Customer website</button></div></div>';
   };
   P.staffPortalSignOut=async function(){
-    await window.supabase.auth.signOut();this.user=null;this.role=null;location.hash='#/portals';this.route();
+    await window.supabase.auth.signOut({scope:'local'});this.user=null;this.role=null;location.hash='#/portals';this.route();
   };
   P.viewCustomerEmailLogin=function(app){
     const register=this._authMode==='register';
@@ -71,8 +71,9 @@
       if(!data.session){message.textContent='Check your email for the confirmation link. Already registered? Sign in or choose Forgot password.';return;}
       const profile=await this._refreshAuthenticatedProfile();
       if(!profile||profile.role!=='customer'){
-        await sb.auth.signOut();
-        this.toast('Use the appropriate approved staff portal for staff accounts.','error');return;
+        // Wrong portal is not an instruction to revoke other sessions.
+        await sb.auth.signOut({scope:'local'});
+        this.toast('Use your approved staff portal for staff accounts. Your separate staff session is unaffected.','error');return;
       }
       if(this._partnerGps?.user==='guest')this._partnerGps.user=this.user.id;
       if(this._guestCart?.length){this.cart=this._guestCart.slice();this._guestCart=[];}
