@@ -50,7 +50,7 @@
 
   <script src="data.js"></script>
   <script src="app.js?v=category4"></script>
-  <script src="secure-auth.js?v=customer-only23"></script>
+  <script src="secure-auth.js?v=customer-session34"></script>
   <script src="services.js?v=normal2"></script>
   <script src="bpt.js"></script>
   <script src="reminders.js"></script>
@@ -62,7 +62,7 @@
   <script src="subscriptions.js?v=normal2"></script>
   <script src="pharmacy-nearby.js?v=location22"></script>
   <script src="medicine-comparison.js?v=realorders1"></script>
-  <script src="guest-customer.js?v=customer-only23"></script>
+  <script src="guest-customer.js?v=customer-session34"></script>
   <script src="medicine-orders.js?v=realorders1"></script>
 
   <script>
@@ -76,7 +76,7 @@
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
     const supabaseUrl = 'https://qnykfkkppeolnmahwtfz.supabase.co';
     const supabaseKey = 'sb_publishable_GkgFOJiLgjxr3Vn9oXIYPg_CF1pfvaS';
-    window.supabase = createClient(supabaseUrl, supabaseKey, { auth: { flowType: "pkce", detectSessionInUrl: true } });
+    window.supabase = createClient(supabaseUrl, supabaseKey, { auth: { flowType: "pkce", detectSessionInUrl: true, storageKey: "dormeds-customer-auth-v2" } });
     console.log('DORMEDS Supabase initialized');
     window.startDormeds?.();
   </script>
