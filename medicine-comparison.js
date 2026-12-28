@@ -23,7 +23,7 @@
       <div class="dm-pharmacy-cover"><span class="dm-pharmacy-symbol" aria-hidden="true">✚</span><span class="dm-pharmacy-tag ${p.open_now?'':'closed'}">${p.open_now?'Reported open':'Closed / unknown'}</span></div>
       <div class="dm-pharmacy-body"><h3>${esc(p.name)}</h3><p class="dm-pharmacy-address">${esc(p.address)}</p>
       <div class="dm-pharmacy-meta"><span>📍 ${esc(p.distance_km)} km</span><span>⏱ ${t?'Est. '+t.join('–')+' min':'ETA unavailable'}</span></div>
-      <div class="dm-pharmacy-items">${p.items.map(i=>`<div class="dm-pharmacy-item"><div><strong>${esc(i.medicine_name)}</strong><span class="dm-pharmacy-pack">Stock reported</span></div><div class="dm-pharmacy-price">${priceKnown(i)?esc(money(i.price))+'<span class="dm-pharmacy-pack">per '+esc(i.pack_label)+'</span>':'Price on enquiry'}</div></div>`).join('')}</div>
+      <div class="dm-pharmacy-items">${p.items.map(i=>`<div class="dm-pharmacy-item"><div><strong>${esc(i.medicine_name)}</strong><span class="dm-pharmacy-pack">Stock reported</span></div><div class="dm-pharmacy-price">${priceKnown(i)?esc(money(i.price))+'<span class="dm-pharmacy-pack">per '+esc(i.pack_label)+'</span>':'Price on enquiry'}</div>${p.open_now&&priceKnown(i)?`<button type="button" class="btn btn-p btn-sm" data-pharmacy="${esc(p.id)}" data-medicine="${esc(i.medicine_name)}" onclick="A.chooseLiveMedicine(this)">Add to live request</button>`:''}</div>`).join('')}</div>
       <div class="dm-pharmacy-actions">${phone?`<a class="btn btn-p btn-sm" href="${esc(phone)}">Call</a>`:''}<a class="btn btn-g btn-sm" target="_blank" rel="noopener noreferrer" href="${esc(directions(p))}">Map</a></div></div>
     </article>`;
   };

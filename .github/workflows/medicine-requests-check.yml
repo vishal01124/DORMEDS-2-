@@ -1,0 +1,21 @@
+name: Medicine requests isolated checks
+on:
+  push:
+    branches: [feature/real-medicine-orders]
+  pull_request:
+    branches: [feature/secure-auth-booking-flow]
+permissions:
+  contents: read
+jobs:
+  isolated-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check frontend syntax
+        run: for file in *.js; do node --check "$file" || exit 1; done
+      - name: Medicine request UI simulation
+        run: node tests/medicine-requests-smoke.cjs
+      - name: Isolated PostgreSQL test (no production connection)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/med-requests" --no-audit --no-fund --save-exact @electric-sql/pglite@0.6.4
+          NODE_PATH="$RUNNER_TEMP/med-requests/node_modules" node tests/medicine-requests-db.cjs
