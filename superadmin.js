@@ -37,7 +37,7 @@ Object.assign(DormedsApp.prototype, {
   if(location.hash!==requestedHash)return;
   if(roleError){this.viewStaffStatus('Could not verify Super Admin access','Check the connection to Supabase and retry. Admin data remains locked.',true);return;}
   if (!admin) {
-    await sb.auth.signOut();
+    // A failed owner check is not an instruction to sign out.
     this.viewSuperAdminLogin(app);
     return;
   }
@@ -119,7 +119,6 @@ Object.assign(DormedsApp.prototype, {
   if(location.hash!==loginHash)return;
   if(roleError){this.viewStaffStatus('Unable to verify Super Admin access','Check your connection and retry.',true);return;}
   if (!admin) {
-    await window.supabase.auth.signOut();
     showError('Access denied. Super Admin permission required.');
     return;
   }
@@ -134,7 +133,7 @@ Object.assign(DormedsApp.prototype, {
 
 async saLogout() {
     if (window.supabase) {
-      await window.supabase.auth.signOut();
+      await window.supabase.auth.signOut({scope:'local'});
     }
 
     this.toast('Super Admin session ended.', 'info');
