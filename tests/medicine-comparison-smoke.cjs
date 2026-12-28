@@ -38,6 +38,10 @@ vm.runInNewContext(fs.readFileSync('medicine-comparison.js','utf8'),ctx);
  a.renderMedicineComparison('price');assert.ok(root.innerHTML.indexOf('Far pharmacy')<root.innerHTML.indexOf('Nearby &amp;'));
  a.renderMedicineComparison('open');assert.doesNotMatch(root.innerHTML,/Closed pharmacy/);
  a.renderMedicineComparison('time');assert.ok(root.innerHTML.indexOf('Nearby &amp;')<root.innerHTML.indexOf('Far pharmacy'));
+ // Expanded search must display closed pharmacies with reported stock, without an invented ETA.
+ ctx.window.supabase.rpc=async()=>({data:{radius_km:20,pharmacies:[{...closed,distance_km:7.2}]}});
+ await a.loadMedicineComparison();assert.match(root.innerHTML,/Expanded to 20 km/);assert.match(root.innerHTML,/Closed pharmacy/);assert.match(root.innerHTML,/7.2 km/);assert.match(root.innerHTML,/ETA unavailable/);assert.doesNotMatch(root.innerHTML,/Est\. \d/);
+ a.renderMedicineComparison('open');assert.doesNotMatch(root.innerHTML,/Closed pharmacy/);
  ctx.window.supabase.rpc=async()=>({data:{radius_km:12,pharmacies:[]}});
  await a.loadMedicineComparison();assert.match(root.innerHTML,/Expanded to 12 km/);assert.match(root.innerHTML,/No partner pharmacies reporting matching stock/);
  let resolve;ctx.window.supabase.rpc=()=>new Promise(r=>resolve=r);
@@ -49,6 +53,7 @@ vm.runInNewContext(fs.readFileSync('medicine-comparison.js','utf8'),ctx);
  const stock=[{medicine_name:'Dolo 650 tablet',quantity:5,selling_price:30,pack_label:'strip of 15',updated_at:'2026-12-27'}];
  ctx.window.supabase.from=table=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:pharmacy}),order:async()=>({data:stock})})})});
  await a.loadPartnerStaff();assert.match(staff.innerHTML,/Selling price/);assert.match(staff.innerHTML,/Pack size/);assert.match(staff.innerHTML,/₹30/);
+ pharmacy.open_until='2000-01-01';await a.loadPartnerStaff();assert.match(staff.innerHTML,/Opening status expired/);
  const button={disabled:false};const form=nodes['dm-priced-stock-form']={elements:{medicine:{focus(){}},quantity:{},price:{},pack:{}},reportValidity:()=>true,querySelector:()=>button};
  a.editPricedPartnerStock(0);assert.equal(form.elements.price.value,30);assert.equal(form.elements.pack.value,'strip of 15');
  ctx.window.supabase.rpc=async(n,p)=>{args={n,p};return{};};
