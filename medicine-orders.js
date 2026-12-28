@@ -120,8 +120,12 @@ P.loadLiveMedicineOrders=async function(staff){
   const {data,error}=await query.order('created_at',{ascending:false}).limit(100);
   if(error)throw error;if(!still())return;
   const rows=data||[];this._liveRows={who,root,rows,staff};
+  // Only a persisted, accepted order permits contact; the RPC rechecks ownership/status.
+  const contacts=new Map();
+  if(!staff){await Promise.all(rows.filter(r=>r.status==='accepted').map(async r=>{try{const {data:phone,error}=await sb().rpc('dormeds_order_pharmacy_contact',{p_order_id:r.id});if(!error&&typeof phone==='string'&&/^[+]?[0-9]{10,15}$/.test(phone))contacts.set(r.id,phone);}catch{}}));if(!still())return;}
   root.innerHTML=rows.map((r,i)=>rootPanel('#'+r.id,
    '<p><strong>'+esc(statuses[r.status]||r.status)+'</strong> · '+esc(r.pharmacy_name)+'</p>'+
+   (!staff&&contacts.has(r.id)?'<p>Pharmacy contact: <a class="btn btn-g btn-sm" href="tel:'+esc(contacts.get(r.id))+'">Call pharmacy</a> '+esc(contacts.get(r.id))+'</p>':!staff&&['pending','quoted'].includes(r.status)?'<p>Pharmacy contact unlocks after order confirmation.</p>':'')+
    '<p>'+esc(r.customer_name)+' · '+esc(r.phone)+'<br>'+esc(r.address)+'</p>'+
    (r.patient_note?'<p>Patient notes: '+esc(r.patient_note)+'</p>':'')+
    (r.items?.length?'<ul>'+itemLines(r.items)+'</ul><p>Medicine subtotal: <strong>'+rupee(r.subtotal)+'</strong> (delivery charge not yet included)</p>':'<p>Awaiting pharmacist medicine selection and price quote.</p>')+
