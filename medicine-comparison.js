@@ -166,8 +166,8 @@
     return '<section class="card" style="margin:12px;padding:16px;display:grid;gap:12px"><h3>Live pharmacy cart'+(items.length?' ('+countCart(this)+')':'')+'</h3>'+
       (items.length?'<strong>'+esc(c.name)+'</strong>'+(!c.open?'<p class="dm-compare-note">Pharmacy closed or opening status unconfirmed. You can save your selection, but availability needs confirmation.</p>':'')+
       items.map((i,n)=>'<div class="card" style="padding:12px;display:grid;gap:8px"><strong>'+esc(i.name)+'</strong><span>'+esc(money(i.price))+' / '+esc(i.pack)+'</span><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn btn-g btn-sm" aria-label="Decrease quantity" onclick="A.changePartnerCart('+n+',-1)">−</button><strong>'+i.qty+'</strong><button class="btn btn-g btn-sm" aria-label="Increase quantity" onclick="A.changePartnerCart('+n+',1)">+</button><span>'+esc(money(i.qty*i.price))+'</span><button class="btn btn-g btn-sm" onclick="A.changePartnerCart('+n+',0)">Remove</button></div></div>').join('')+
-      '<p>Estimated medicine subtotal: <strong>'+esc(money(total))+'</strong></p><p class="dm-compare-note">Prices and stock must be rechecked before ordering. Delivery fees are not included. Live checkout is not enabled yet; no order or payment has been placed.</p>':'<p>No live medicines added yet.</p>')+
-      '<a class="btn btn-p" href="#/customer/search">Continue searching</a></section>'+
+      '<p>Estimated medicine subtotal: <strong>'+esc(money(total))+'</strong></p><p class="dm-compare-note">Prices and stock must be rechecked before ordering. Delivery fees are not included. Delivery charges and current stock will be confirmed by the pharmacy. No order or payment has been placed.</p>':'<p>No live medicines added yet.</p>')+
+      (items.length&&c.open?'<button class="btn btn-p btn-block" onclick="A.beginPartnerCheckout()">Proceed to checkout</button>':'')+'<a class="btn btn-g" href="#/customer/search">Continue searching</a></section>'+
       '<details style="margin:12px"><summary>Sample catalogue cart (demo only)</summary>'+sampleCart.apply(this,arguments)+'</details>';
   };
   const cartLogout=P.logout;
@@ -217,3 +217,4 @@
     finally{this._dmSavingStock=false;button.disabled=false;}
   };
 })();
+
