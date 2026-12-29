@@ -22,7 +22,7 @@
       <div class="dm-pharmacy-cover"><span class="dm-pharmacy-symbol" aria-hidden="true">✚</span><span class="dm-pharmacy-tag ${p.open_now?'':'closed'}">${p.open_now?'Reported open':'Closed / unknown'}</span></div>
       <div class="dm-pharmacy-body"><h3>${esc(p.name)}</h3><p class="dm-pharmacy-address">${esc(p.address)}</p>
       <div class="dm-pharmacy-meta"><span>📍 ${esc(p.distance_km)} km</span><span>⏱ ${t?'Est. '+t.join('–')+' min':dist(p)>20?'Delivery area not confirmed':'ETA unavailable'}</span></div>
-      <div class="dm-pharmacy-items">${p.items.map(i=>`<div class="dm-pharmacy-item"><div><strong>${esc(i.medicine_name)}</strong><span class="dm-pharmacy-pack">Stock reported</span></div><div class="dm-pharmacy-price">${priceKnown(i)?esc(money(i.price))+'<span class="dm-pharmacy-pack">per '+esc(i.pack_label)+'</span>':'Price on enquiry'}</div></div>`).join('')}</div>
+      <div class="dm-pharmacy-items">${p.items.map(i=>`<div class="dm-pharmacy-item"><div><strong>${esc(i.medicine_name)}</strong><span class="dm-pharmacy-pack">Stock reported</span></div><div class="dm-pharmacy-price">${priceKnown(i)?esc(money(i.price))+'<span class="dm-pharmacy-pack">per '+esc(i.pack_label)+'</span>':'Price on enquiry'}</div>${priceKnown(i)?`<button type="button" class="btn btn-p btn-sm" style="white-space:nowrap" data-pharmacy="${esc(p.id)}" data-medicine="${esc(i.medicine_name)}" onclick="A.addPartnerCart(this)">Add to Cart</button>`:''}</div>`).join('')}</div>
       <div class="dm-pharmacy-actions"><span class="dm-compare-note">Contact unlocks after order confirmation.</span></div></div>
     </article>`;
   };
@@ -110,7 +110,7 @@
     const state=this._dmComparison;
     if(!state||state.root!==byId('dm-comparison-results')||state.g!==this.getPartnerLocation())return;
     const filters=[['near','Nearest'],['open','Open now'],['price','Lowest listed pack price'],['time','Fastest estimate']];
-    if(!filters.some(f=>f[0]===filter))return;
+    if(!filters.some(f=>f[0]===filter))return;state.filter=filter;
     let list=state.list.slice();
     if(filter==='open')list=list.filter(p=>p.open_now);
     list.sort((a,b)=>{
@@ -119,13 +119,59 @@
       return dist(a)-dist(b);
     });
     const locationNote=state.radius===4?'Within 4 km':'Expanded to '+state.radius+' km because no open partner reported matching stock within the previous radius.';
-    state.root.innerHTML='<div class="dm-compare-head"><h3>Results for “'+esc(state.q)+'”</h3><span class="dm-compare-note">'+list.length+' '+(list.length===1?'pharmacy':'pharmacies')+'</span></div>'+
+    state.root.innerHTML='<div class="dm-compare-head"><h3>Results for “'+esc(state.q)+'”</h3><span class="dm-compare-note">'+list.length+' '+(list.length===1?'pharmacy':'pharmacies')+'</span></div>'+ '<div style="margin:10px 0"><a class="btn btn-p btn-sm" href="#/customer/cart">View Cart ('+countCart(this)+')</a></div>'+
       '<p class="dm-compare-note">'+esc(locationNote)+' · '+(state.g.source==='manual'?'Selected location':'Device location')+'</p>'+
       '<div class="dm-compare-tools" role="group" aria-label="Sort and filter pharmacies">'+filters.map(([key,label])=>'<button type="button" aria-pressed="'+(filter===key)+'" onclick="A.renderMedicineComparison(\''+key+'\')">'+esc(label)+'</button>').join('')+'</div>'+
       (filter==='price'?'<p class="dm-compare-note">Pack sizes and medicine variants may differ; compare the exact product and pack before buying.</p>':'')+
       (list.length?'<div class="dm-compare-grid">'+list.map(card).join('')+'</div>':'<div class="dm-compare-empty"><strong>No '+(filter==='open'?'open ':'')+'partner pharmacies reporting matching stock.</strong><p class="dm-compare-note">No matching stock was reported within '+esc(state.radius)+' km of your selected location. Check the medicine name and strength, try another search, or change your location. Stock reports expire after 24 hours.</p></div>')+
       '<p class="dm-compare-note">Only approved DORMEDS partners with stock reported in the last 24 hours. Prices are pharmacy-reported per listed pack, not including delivery fees. For distant pharmacies, delivery coverage is not confirmed. Distances are straight-line; times are rough estimates, not a delivery promise. Stock, prescription requirements and charges are confirmed through the order process.</p>';
   };
+
+  // Live selections never enter the local demo catalogue or its simulated checkout.
+  const cartOwner=a=>a._guestBrowsing?'guest':a.user?.id||'guest';
+  const getCart=a=>{
+    const owner=cartOwner(a);
+    if(a._partnerCart&&a._partnerCart.owner!==owner)a._partnerCart=null;
+    return a._partnerCart;
+  };
+  const countCart=a=>(getCart(a)?.items||[]).reduce((n,i)=>n+i.qty,0);
+  P.addPartnerCart=function(btn){
+    const s=this._dmComparison;
+    if(!s||s.root!==byId('dm-comparison-results')||s.g!==this.getPartnerLocation())return;
+    const p=s.list.find(x=>String(x.id)===btn.dataset.pharmacy);
+    const i=p?.items.find(x=>x.medicine_name===btn.dataset.medicine);
+    if(!p||!i||!priceKnown(i))return;
+    let c=getCart(this);
+    if(c&&c.pharmacy!==p.id&&!window.confirm('Your cart contains medicines from another pharmacy. Replace that cart?'))return;
+    if(!c||c.pharmacy!==p.id)c={owner:cartOwner(this),pharmacy:p.id,name:p.name,open:p.open_now===true,items:[]};
+    const existing=c.items.find(x=>x.name===i.medicine_name);
+    if(existing){existing.qty=Math.min(99,existing.qty+1);existing.price=Number(i.price);existing.pack=i.pack_label;}
+    else {if(c.items.length>=20){this.toast('Maximum 20 different medicines per cart.','error');return;}c.items.push({name:i.medicine_name,price:Number(i.price),pack:i.pack_label,qty:1});}
+    c.open=p.open_now===true;this._partnerCart=c;
+    this.toast('Medicine added to cart.','success');
+    this.renderMedicineComparison(s.filter||'near');
+  };
+  P.changePartnerCart=function(index,delta){
+    const c=getCart(this);
+    if(!c||!Number.isInteger(index)||!c.items[index]||![-1,0,1].includes(delta))return;
+    const i=c.items[index];i.qty=delta===0?0:Math.min(99,i.qty+delta);
+    if(i.qty<=0)c.items.splice(index,1);
+    if(!c.items.length)this._partnerCart=null;
+    this.route();
+  };
+  const sampleCart=P.cCart;
+  P.cCart=function(){
+    const c=getCart(this),items=c?.items||[];
+    const total=items.reduce((n,i)=>n+i.qty*i.price,0);
+    return '<section class="card" style="margin:12px;padding:16px;display:grid;gap:12px"><h3>Live pharmacy cart'+(items.length?' ('+countCart(this)+')':'')+'</h3>'+
+      (items.length?'<strong>'+esc(c.name)+'</strong>'+(!c.open?'<p class="dm-compare-note">Pharmacy closed or opening status unconfirmed. You can save your selection, but availability needs confirmation.</p>':'')+
+      items.map((i,n)=>'<div class="card" style="padding:12px;display:grid;gap:8px"><strong>'+esc(i.name)+'</strong><span>'+esc(money(i.price))+' / '+esc(i.pack)+'</span><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn btn-g btn-sm" aria-label="Decrease quantity" onclick="A.changePartnerCart('+n+',-1)">−</button><strong>'+i.qty+'</strong><button class="btn btn-g btn-sm" aria-label="Increase quantity" onclick="A.changePartnerCart('+n+',1)">+</button><span>'+esc(money(i.qty*i.price))+'</span><button class="btn btn-g btn-sm" onclick="A.changePartnerCart('+n+',0)">Remove</button></div></div>').join('')+
+      '<p>Estimated medicine subtotal: <strong>'+esc(money(total))+'</strong></p><p class="dm-compare-note">Prices and stock must be rechecked before ordering. Delivery fees are not included. Live checkout is not enabled yet; no order or payment has been placed.</p>':'<p>No live medicines added yet.</p>')+
+      '<a class="btn btn-p" href="#/customer/search">Continue searching</a></section>'+
+      '<details style="margin:12px"><summary>Sample catalogue cart (demo only)</summary>'+sampleCart.apply(this,arguments)+'</details>';
+  };
+  const cartLogout=P.logout;
+  P.logout=function(){this._partnerCart=null;return cartLogout.apply(this,arguments);};
   // Staff inventory: legacy stock is preserved and may be edited to add the missing price/pack.
   const oldStaff=P.loadPartnerStaff;
   P.loadPartnerStaff=async function(){
