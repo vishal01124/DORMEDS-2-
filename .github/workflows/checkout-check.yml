@@ -1,0 +1,21 @@
+name: Medicine checkout isolated checks
+on:
+  push:
+    branches: [feature/medicine-checkout]
+  pull_request:
+    branches: [feature/secure-auth-booking-flow]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Javascript
+        run: for file in *.js; do node --check "$file" || exit 1; done
+      - name: Checkout UI
+        run: node tests/checkout-smoke.cjs
+      - name: Isolated database and RLS
+        run: |
+          npm install --prefix "$RUNNER_TEMP/checkout-db" --no-audit --no-fund --save-exact @electric-sql/pglite@0.6.4
+          NODE_PATH="$RUNNER_TEMP/checkout-db/node_modules" node tests/checkout-db.cjs
