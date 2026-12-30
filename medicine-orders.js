@@ -37,6 +37,7 @@ P.cCheckout=P.cPrescription=function(){
  '<label>Recipient full name<input class="inp" name="name" value="'+esc(this.user?.name||'')+'" required maxlength="120" autocomplete="name"></label>'+
  '<label>Mobile number<input class="inp" name="phone" value="'+esc(this.user?.phone||'')+'" required type="tel" pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="tel"></label>'+
  '<label>Complete address (house, street, area, city, PIN, landmark)<textarea class="inp" name="address" required minlength="5" maxlength="500" autocomplete="street-address"></textarea></label>'+
+ this.dispatchPinHTML()+
  '<label>Address label<input class="inp" name="label" maxlength="40" value="Home"></label><label><input type="checkbox" name="save_address"> Save this address for future orders</label>'+
  '<label>Selected pharmacy<select class="inp" name="pharmacy" '+(locked?'disabled':'required')+'><option value="'+esc(locked?safe.pharmacy:'')+'">'+esc(locked?safe.pharmacyName:'Loading nearby pharmacies…')+'</option></select></label>'+
  '<div data-dm-items>'+((safe?.items?.length&&!prescription?safe.items:[]).map(row).join(''))+'</div>'+button('Add medicine','A.addLiveOrderRow(this)','g')+
@@ -53,7 +54,7 @@ P.loadSavedDeliveryAddresses=async function(){
  const f=by('dm-live-order-form'),who=uid(this);if(!f||!who)return;
  const still=()=>f===by('dm-live-order-form')&&who===uid(this);
  try{
-  const {data,error}=await sb().from('customer_addresses').select('id,label,recipient_name,phone,address').eq('user_id',who).order('created_at',{ascending:false}).limit(50);
+  const {data,error}=await sb().from('customer_addresses').select('id,label,recipient_name,phone,address,delivery_lat,delivery_lon').eq('user_id',who).order('created_at',{ascending:false}).limit(50);
   if(error)throw error;if(!still())return;
   this._savedAddresses={who,f,rows:data||[]};
   f.elements.saved.innerHTML='<option value="">+ Add new address</option>'+(data||[]).map((r,i)=>'<option value="'+i+'">'+esc(r.label+' · '+r.address)+'</option>').join('');
@@ -65,7 +66,7 @@ P.selectSavedDeliveryAddress=function(form){
  const d=this._savedAddresses, f=form.elements;
  const r=f.saved.value!==''&&d?.who===uid(this)&&d.f===form?d.rows[Number(f.saved.value)]:null;
  f.name.value=r?.recipient_name||this.user?.name||'';f.phone.value=r?.phone||this.user?.phone||'';
- f.address.value=r?.address||'';f.label.value=r?.label||'Home';f.save_address.checked=false;
+ f.address.value=r?.address||'';f.label.value=r?.label||'Home';f.save_address.checked=false;f.delivery_lat.value=r?.delivery_lat??'';f.delivery_lon.value=r?.delivery_lon??'';f.delivery_consent.checked=false;
 };
 const expectedItems=(a,items)=>{
  const d=a._liveDraft;if(!d?.items||d.owner!==uid(a))return [];
@@ -76,6 +77,7 @@ P.advanceLiveCheckout=function(form){
  if(form!==by('dm-live-order-form')||!uid(this)||this._liveOrderBusy||!form.reportValidity())return;
  if(form.dataset.step==='payment'){return this.submitLiveMedicine(form);}
  const f=form.elements,items=collect(form),msg=by('dm-live-order-message');
+ if(!f.delivery_consent.checked){msg.textContent='Confirm the delivery pin and routing consent.';return;}
  if(!f.pharmacy.value||!validItems(items)||(!items.length&&!f.rx.files[0])){msg.textContent='Select a pharmacy and add medicines or a prescription.';return;}
  const prices=this._liveDraft?.pharmacy===f.pharmacy.value?expectedItems(this,items):[];
  by('dm-payment-summary').innerHTML='<div class="card" style="padding:12px"><strong>'+esc(f.name.value)+' · '+esc(f.phone.value)+'</strong><p>'+esc(f.address.value)+'</p><p>Pharmacy: '+esc(f.pharmacy.selectedOptions[0]?.textContent||'')+'</p><ul>'+items.map(i=>'<li>'+esc(i.name)+' × '+i.qty+' packs</li>').join('')+'</ul><p>'+(prices.length?'Estimated medicine subtotal: '+rupee(prices.reduce((n,i)=>n+i.qty*i.price,0)):'Price to be confirmed by pharmacy')+'</p></div>';
@@ -124,18 +126,19 @@ P.loadLiveOrderPharmacies=async function(){
 P.submitLiveMedicine=async function(form){
  if(form!==by('dm-live-order-form')||form.dataset.step!=='payment'||!form.reportValidity()||this._liveOrderBusy||!uid(this))return;
  const f=form.elements,items=collect(form),file=f.rx.files[0],msg=by('dm-live-order-message'),btn=form.querySelector('button[type=submit]');
+ if(!f.delivery_consent.checked||f.delivery_lat.value===''||f.delivery_lon.value===''){msg.textContent='Confirm delivery pin and routing consent.';return;}
  if(f.payment.value!=='cash_on_delivery'||!f.pharmacy.value||!validItems(items)||(!items.length&&!file)){msg.textContent='Add unique exact medicine names and pack quantities, or attach a prescription.';return;}
  const ext=file&&({'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type]);
  if(file&&(!ext||!file.size||file.size>10485760)){msg.textContent='Choose a PDF, JPG or PNG up to 10 MB.';return;}
  const who=uid(this);
  // A retry after a lost response uses the same id. No patient data in localStorage.
- const key=JSON.stringify([who,f.pharmacy.value,f.name.value,f.phone.value,f.address.value,items,f.note.value,f.payment.value,file?.name,file?.size,file?.lastModified]);
+ const key=JSON.stringify([who,f.pharmacy.value,f.name.value,f.phone.value,f.address.value,f.delivery_lat.value,f.delivery_lon.value,items,f.note.value,f.payment.value,file?.name,file?.size,file?.lastModified]);
  if(this._liveRetry?.key!==key)this._liveRetry={key,id:crypto.randomUUID(),uploaded:false};
  const retry=this._liveRetry,path=file?who+'/'+retry.id+'.'+ext:null;
  this._liveOrderBusy=true;btn.disabled=true;msg.textContent='Submitting private request…';
  try{
   if(f.save_address.checked&&!retry.addressSaved){
-   const {error}=await sb().from('customer_addresses').insert({user_id:who,label:f.label.value.trim()||'Home',recipient_name:f.name.value.trim(),phone:f.phone.value.trim(),address:f.address.value.trim()});
+   const {error}=await sb().from('customer_addresses').insert({user_id:who,label:f.label.value.trim()||'Home',recipient_name:f.name.value.trim(),phone:f.phone.value.trim(),address:f.address.value.trim(),delivery_lat:Number(f.delivery_lat.value),delivery_lon:Number(f.delivery_lon.value)});
    if(error&&error.code!=='23505')throw error;retry.addressSaved=true;
   }
   if(file&&!retry.uploaded){
@@ -143,7 +146,7 @@ P.submitLiveMedicine=async function(form){
    if(error&&String(error.statusCode)!=='409')throw error;
    retry.uploaded=true;
   }
-  const {data,error}=await sb().rpc('dormeds_submit_checkout',{p_id:retry.id,p_pharmacy:f.pharmacy.value,p_name:f.name.value.trim(),p_phone:f.phone.value.trim(),p_address:f.address.value.trim(),p_items:items,p_rx:path,p_note:f.note.value.trim(),p_payment:f.payment.value,p_expected:this._liveDraft?.pharmacy===f.pharmacy.value?expectedItems(this,items):[]});
+  const {data,error}=await sb().rpc('dormeds_submit_dispatch_checkout',{p_lat:Number(f.delivery_lat.value),p_lon:Number(f.delivery_lon.value),p_id:retry.id,p_pharmacy:f.pharmacy.value,p_name:f.name.value.trim(),p_phone:f.phone.value.trim(),p_address:f.address.value.trim(),p_items:items,p_rx:path,p_note:f.note.value.trim(),p_payment:f.payment.value,p_expected:this._liveDraft?.pharmacy===f.pharmacy.value?expectedItems(this,items):[]});
   if(error||data!==retry.id)throw error||new Error('Request confirmation unavailable. Retry.');
   if(uid(this)!==who)return;
   this._liveRetry=null;this._liveDraft=null;this._partnerCart=null;this.toast('Medicine request saved. Review its price and pharmacy status.','success');location.hash='#/customer/orders';
@@ -168,12 +171,14 @@ P.loadLiveMedicineOrders=async function(staff){
    '<p>'+esc(r.customer_name)+' · '+esc(r.phone)+'<br>'+esc(r.address)+'</p>'+
    (r.patient_note?'<p>Patient notes: '+esc(r.patient_note)+'</p>':'')+
    (r.items?.length?'<ul>'+itemLines(r.items)+'</ul><p>Medicine subtotal: <strong>'+rupee(r.subtotal)+'</strong> (delivery charge not yet included)</p>':'<p>Awaiting pharmacist medicine selection and price quote.</p>')+
-   '<p>Payment: Cash on Delivery · Pending · '+esc(new Date(r.created_at).toLocaleString('en-IN'))+'</p>'+
+   '<p>Payment method: Cash on Delivery · '+esc(new Date(r.created_at).toLocaleString('en-IN'))+'</p>'+
+   this.dispatchCardHTML(r,i)+
    (r.response_note?'<p>Pharmacy response: '+esc(r.response_note)+'</p>':'')+
    (r.prescription_path?button('Download private prescription','A.downloadLiveRx('+i+')','g'):'<p>No prescription attached.</p>')+
    (staff&&['pending','quoted'].includes(r.status)?staffActions(r,i):!staff&&['pending','quoted'].includes(r.status)?
     (r.status==='quoted'?button('Confirm medicine price','A.liveCustomerDecision('+i+',\'confirm\')'):'')+button('Cancel request','A.liveCustomerDecision('+i+',\'cancel\')','g'):'')
   )).join('')||'<p>No medicine requests yet.</p>';
+  await this.loadDispatchCards(staff);
  }catch(e){if(still())root.textContent=errorText(e);}
 };
 const staffActions=(r,i)=>'<form onsubmit="event.preventDefault();A.liveStaffDecision(this,'+i+')" style="display:grid;gap:8px"><label>Decision<select name="action" class="inp"><option value="quote">Send / update price quote</option>'+(r.status==='pending'&&r.items?.length?'<option value="accept">Accept confirmed order</option>':'')+'<option value="reject">Reject request</option></select></label><div data-dm-items>'+((r.items?.length?r.items:[]).map(row).join(''))+'</div>'+button('Add exact stocked medicine','A.addLiveOrderRow(this)','g')+
@@ -219,4 +224,5 @@ if(window.DORMEDS_STAFF_PORTAL){
 }
 const logout=P.logout;P.logout=function(){this._liveDraft=null;this._liveRetry=null;this._liveRows=null;this._savedAddresses=null;this._partnerCart=null;return logout.apply(this,arguments);};
 })();
+
 
