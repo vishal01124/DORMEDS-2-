@@ -1,9 +1,17 @@
 // Isolated PostgreSQL-compatible test fixture; crypto functions are TEST DOUBLES because
 // PGlite does not ship pgcrypto here. Real pgcrypto and simultaneous transactions still need staging.
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const real=process.env.DELIVERY_TEST_DATABASE_URL;
 (async()=>{
-const db=new PGlite();await db.waitReady;
+let db, pool;
+if(real){
+ const url=new URL(real);
+ if(!['localhost','127.0.0.1'].includes(url.hostname)||url.pathname!=='/dispatch_test')throw new Error('Only isolated localhost dispatch_test is permitted');
+ const {Pool}=require('pg');pool=new Pool({connectionString:real});
+ const session=await pool.connect();
+ db={query:(...a)=>session.query(...a),exec:(s)=>session.query(s),close:async()=>{session.release();await pool.end();}};
+}else{const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');db=new PGlite();await db.waitReady;}
+
 const ids=['customer','pharmacy','rider','other','owner','outsider','counsellor','rider2'].reduce((o,k,i)=>(o[k]='00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),o),{});
 const order='10000000-0000-4000-8000-000000000001',ph='20000000-0000-4000-8000-000000000001';
 await db.exec(`
@@ -19,12 +27,12 @@ create table public.medicine_order_requests(id uuid primary key,customer_id uuid
 create table public.customer_addresses(id uuid primary key);
 create table public.user_notifications(user_id uuid,title text,body text);
 create function public.dormeds_submit_checkout(uuid,uuid,text,text,text,jsonb,text,text,text,jsonb) returns uuid language sql as $$select $1$$;
--- Test-only crypto emulation. Never use on hosted database.
+${real?'create extension pgcrypto with schema extensions;':`-- Test-only crypto emulation. Never use on hosted database.
 create function extensions.gen_random_bytes(n int) returns bytea language sql as $$select decode(repeat('ab',n),'hex')$$;
 create function extensions.pgp_sym_encrypt(t text,k text) returns bytea language sql as $$select convert_to(t,'UTF8')$$;
 create function extensions.pgp_sym_decrypt(t bytea,k text) returns text language sql as $$select convert_from(t,'UTF8')$$;
 create function extensions.gen_salt(t text,n int) returns text language sql as $$select 'test-salt'::text$$;
-create function extensions.crypt(t text,k text) returns text language sql as $$select encode(sha256(convert_to(t,'UTF8')),'hex')$$;
+create function extensions.crypt(t text,k text) returns text language sql as $$select encode(sha256(convert_to(t,'UTF8')),'hex')$$;`}
 insert into auth.users values ${Object.values(ids).map(x=>"('"+x+"')").join(',')};
 insert into user_profiles(user_id,role,status,full_name,phone,admin_role) values ${Object.entries(ids).map(([k,v])=>"('"+v+"','"+(k.startsWith('rider')||k==='other'?'delivery':k==='pharmacy'?'pharmacy':k==='counsellor'?'admin':'customer')+"','active','"+k+"','9000000000',"+(k==='counsellor'?"'counsellor'":"null")+")").join(',')};
 insert into partner_pharmacies values ('${ph}','${ids.pharmacy}','Synthetic Pharmacy',23.0,72.0,true,null);
@@ -80,5 +88,21 @@ await fail('rider2','delivery',order,{otp:delivery,handover:true,cod:true,physic
 home=await call('rider2','rider_home',null);assert.equal(home.earnings.pending,75);assert.equal(home.jobs[0].address,null);assert.equal(home.jobs[0].drop_lat,null);
 await call('owner','paid');home=await call('rider2','rider_home',null);assert.equal(home.earnings.paid,75);
 await db.exec('reset role');assert.equal((await db.query("select payment_status from public.medicine_order_requests")).rows[0].payment_status,'paid');assert.equal((await db.query("select count(*)::int n from public.user_notifications where title='Counselling requested'")).rows[0].n,1);
+if(real){
+ const second='10000000-0000-4000-8000-000000000002';
+ await db.exec(`reset role;insert into medicine_order_requests values ('${second}','${ids.customer}','${ph}','Synthetic Pharmacy','Synthetic address','9000000000',100,null,false,now(),'accepted','pending',23.01,72.01);update dormeds_dispatch.riders set quote_at=null`);
+ await call('pharmacy','prepare',second);await call('pharmacy','dispatch',second,{stock:true,rx:true,sealed:true,details:true});
+ for(const who of ['rider','rider2']){
+  await call(who,'location',null,{online:true,lat:23.001,lon:72.001});
+  await db.exec('reset role;set role service_role');
+  const x=(await db.query('select public.dormeds_dispatch_route_inputs($1) as result',[ids[who]])).rows[0].result.find(x=>x.order_id===second);
+  assert.ok(x);await db.query('select public.dormeds_dispatch_route_quote($1,$2,$3,$4,$5,$6,$7)',[ids[who],second,x.generation,x.seen,1.5,3.5,20]);
+ }
+ const race=await Promise.allSettled(['rider','rider2'].map(async who=>{
+  const c=await pool.connect();try{await c.query("select set_config('request.jwt.claim.sub',$1,false)",[ids[who]]);await c.query('set role authenticated');return await c.query("select public.dormeds_dispatch('accept',$1,'{}')",[second]);}finally{await c.query('reset role');c.release();}
+ }));
+ assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+ console.log('PASS: true simultaneous rider acceptance on PostgreSQL with real pgcrypto');
+}
 await db.close();console.log('PASS: synthetic DB role isolation, dispatch, route quotes, first assignment, reassignment, distinct OTP, wrong/expired/reused OTP, COD, Rx, counselling and payout.');
 })().catch(e=>{console.error(e);process.exitCode=1});
