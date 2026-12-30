@@ -52,24 +52,53 @@ P.dispatchClick=async function(e,root,refresh){
   if(['cancel','failure'].includes(action)){data.reason=window.prompt('Enter reason (package and stock reconciliation must be handled separately)');if(!data.reason)return;}
   if(['paid','reassign','accept','cancel','failure','renew'].includes(action)&&!window.confirm('Confirm '+action+'?'))return;
   if(action==='online'){await this.startDispatchGPS();await refresh();return;}
-  if(action==='offline'){this.stopDispatchGPS();await rpc('location',null,{online:false});await refresh();return;}
+  if(action==='offline'){await this.offlineDispatchGPS();await refresh();return;}
   if(action==='audit'){const d=await rpc('view',id);if(current(this)===who&&root.isConnected){const out=document.createElement('div');out.textContent=(d.events||[]).map(x=>new Date(x.at).toLocaleString('en-IN')+' — '+x.action+' '+(x.detail||'')).join(' | ');b.after(out);}return;}
   const res=await rpc(action,id,data);
   if(current(this)!==who)return;
   this.toast(res.ok===false?res.message:'Saved',res.ok===false?'error':'success');b.blur();await refresh();
  }catch(e){if(current(this)===who)this.toast(msg(e),'error');}finally{b.disabled=false;}
 };
-P.stopDispatchGPS=function(){if(this._ddWatch!=null)navigator.geolocation.clearWatch(this._ddWatch);this._ddWatch=null;if(this._ddTimer)clearInterval(this._ddTimer);this._ddTimer=null;this._ddPosition=null;};
+// Generation tokens prevent a delayed GPS request from reviving an offline or signed-out rider.
+P.stopDispatchGPS=function(){
+ this._ddGeneration=(this._ddGeneration||0)+1;
+ if(this._ddWatch!=null)navigator.geolocation.clearWatch(this._ddWatch);
+ if(this._ddTimer)clearInterval(this._ddTimer);
+ this._ddWatch=null;this._ddTimer=null;this._ddPosition=null;
+};
+P.dispatchLocationWrite=function(who,generation,payload){
+ const run=async()=>{
+  if(current(this)!==who||this._ddGeneration!==generation)return false;
+  await rpc('location',null,payload);return true;
+ };
+ const task=(this._ddLocationTail||Promise.resolve()).catch(()=>{}).then(run);
+ this._ddLocationTail=task.catch(()=>{});
+ return task;
+};
+P.offlineDispatchGPS=async function(){
+ const who=current(this);this.stopDispatchGPS();
+ if(who)await this.dispatchLocationWrite(who,this._ddGeneration,{online:false});
+};
 P.startDispatchGPS=async function(){
- const who=current(this);this.stopDispatchGPS();const p=await gps();if(current(this)!==who)return;
- await rpc('location',null,{...p,online:true});if(current(this)!==who)return;
- this._ddPosition={...p,at:Date.now()}; this._ddWatch=navigator.geolocation.watchPosition(v=>{this._ddPosition={lat:v.coords.latitude,lon:v.coords.longitude,at:Date.now()};},()=>{this._ddPosition=null;},{enableHighAccuracy:true,maximumAge:10000});
- const tick=async()=>{if(current(this)!==who||this.user?.role!=='delivery'){this.stopDispatchGPS();return;}if(this._ddTick)return;this._ddTick=true;
- try{let p=this._ddPosition;if(!p||Date.now()-p.at>45000){p=await gps();if(current(this)!==who)return;this._ddPosition={...p,at:Date.now()};}
- await rpc('location',null,{lat:p.lat,lon:p.lon,online:true});
- const route=await sb().functions.invoke('delivery-routing',{body:{}});this._ddRoutingError=route.error?'Road routing unavailable or not configured. No estimated payout will be fabricated.':'';
- }catch{this._ddRoutingError='GPS/routing unavailable; offers will expire automatically.';}finally{this._ddTick=false;}
- const root=by('dd-rider');if(root&&!root.contains(document.activeElement))await this.loadDispatchRider();
+ const who=current(this);this.stopDispatchGPS();const generation=this._ddGeneration;
+ const active=()=>current(this)===who&&this.user?.role==='delivery'&&this._ddGeneration===generation;
+ const p=await gps();if(!active())return;
+ if(!await this.dispatchLocationWrite(who,generation,{...p,online:true})||!active())return;
+ this._ddPosition={...p,at:Date.now()};
+ this._ddWatch=navigator.geolocation.watchPosition(v=>{if(active())this._ddPosition={lat:v.coords.latitude,lon:v.coords.longitude,at:Date.now()};},()=>{if(active())this._ddPosition=null;},{enableHighAccuracy:true,maximumAge:10000});
+ let busy=false;
+ const tick=async()=>{
+ if(!active()){if(this._ddGeneration===generation)this.stopDispatchGPS();return;}
+ if(busy)return;busy=true;
+ try{
+  let p=this._ddPosition;
+  if(!p||Date.now()-p.at>45000){p=await gps();if(!active())return;this._ddPosition={...p,at:Date.now()};}
+  if(!await this.dispatchLocationWrite(who,generation,{lat:p.lat,lon:p.lon,online:true})||!active())return;
+  const route=await sb().functions.invoke('delivery-routing',{body:{}});
+  if(!active())return;
+  this._ddRoutingError=route.error?'Road routing unavailable or not configured. No estimated payout will be fabricated.':Number(route.data?.failed)>0?'Some road routes could not be calculated. Only verified road quotes are shown.':'';
+ }catch{if(active())this._ddRoutingError='GPS/routing unavailable; offers will expire automatically.';}finally{busy=false;}
+ const root=by('dd-rider');if(active()&&root&&!root.contains(document.activeElement))await this.loadDispatchRider();
  };
  this._ddTimer=setInterval(tick,30000);void tick();
 };
@@ -107,7 +136,7 @@ if(window.DORMEDS_STAFF_PORTAL){
  const audit=P.saDeliveryAudit;P.saDeliveryAudit=function(){return panel('Live Delivery Management','<div id="dd-admin">Loading…</div>')+'<details><summary>Legacy audit</summary>'+audit.apply(this,arguments)+'</details>';};
  const admin=P.viewSuperAdminPanel;P.viewSuperAdminPanel=async function(app,v){await admin.apply(this,arguments);if(v==='delivery')this.loadDispatchAdmin();};
 }
-const logout=P.logout;P.logout=function(){if(this._ddWatch!=null){this.stopDispatchGPS();void rpc('location',null,{online:false}).catch(()=>{});}return logout.apply(this,arguments);};
+const logout=P.logout;P.logout=async function(){const wasRider=this.user?.role==='delivery';if(wasRider){const stop=this.offlineDispatchGPS().catch(()=>{});await Promise.race([stop,new Promise(resolve=>setTimeout(resolve,2000))]);}else this.stopDispatchGPS();return logout.apply(this,arguments);};
 // Status refresh without destroying checklist inputs currently being edited.
 setInterval(()=>{const a=window.A;if(!a?.user?.id)return;const root=by('dm-live-orders');if(root&&!root.contains(document.activeElement)&&a._liveRows?.root===root){if(!root.querySelector('[data-dd-form] input:checked, [data-dd-form] input:not([type=checkbox]):valid'))void a.loadDispatchCards(a._liveRows.staff);}},15000);
 })();
