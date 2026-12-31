@@ -7,7 +7,8 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
 function harness(){
  const gps=[],calls=[],routes=[],timers=new Map(),watches=new Map();let n=0,hold=null,routeHold=null;
  class App{constructor(){this.user={id:'test-rider',role:'delivery'};}logout(){this.user=null;}}
- const win={supabase:{rpc:async(name,args)=>{
+ const win={supabase:{rpc:async(name,args={})=>{
+  if(name==='dormeds_dispatch_gps_offers'){routes.push(true);if(routeHold){const h=routeHold;routeHold=null;return h.promise;}return {data:{quoted:0}};}
   if(args.p_action==='location'){calls.push(args.p_data);if(hold&&args.p_data.online){const h=hold;hold=null;await h.promise;}}
   return {data:{ok:true}};
  },functions:{invoke:async()=>{routes.push(true);if(routeHold){const h=routeHold;routeHold=null;return h.promise;}return {data:{quoted:0,failed:0}};}}}};

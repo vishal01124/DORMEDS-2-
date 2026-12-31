@@ -17,7 +17,7 @@ const msg=e=>e?.code==='PGRST202'?'Delivery update is not deployed yet.':e?.mess
 const current=a=>a.user?.id;
 function gps(){return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(new Error('GPS unavailable'));navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude}),()=>reject(new Error('Location unavailable. Enable GPS and retry.')),{enableHighAccuracy:true,maximumAge:15000,timeout:15000});});}
 P.dispatchCheckoutGPS=async function(form){const who=current(this);try{const p=await gps();if(current(this)!==who||!form.isConnected)return;form.elements.delivery_lat.value=p.lat;form.elements.delivery_lon.value=p.lon;form.elements.delivery_consent.checked=false;}catch(e){this.toast(msg(e),'error');}};
-P.dispatchPinHTML=function(){return '<div style="display:grid;gap:8px"><h4>Confirm delivery location</h4><p>Use GPS at the delivery address or enter the coordinates from a Google Maps pin. The location is fixed to this order.</p>'+ '<button class="btn btn-g" type="button" onclick="A.dispatchCheckoutGPS(this.form)">Use current GPS</button><label>Latitude<input class="inp" name="delivery_lat" type="number" step="any" min="-90" max="90" required></label><label>Longitude<input class="inp" name="delivery_lon" type="number" step="any" min="-180" max="180" required></label>'+check('delivery_consent','I confirm this delivery pin and agree to share coordinates with Geoapify for road routing and with the assigned rider.')+'</div>';};
+P.dispatchPinHTML=function(){return '<div style="display:grid;gap:8px"><h4>Confirm delivery location</h4><p>Use GPS at the delivery address or enter the coordinates from a Google Maps pin. The location is fixed to this order.</p>'+ '<button class="btn btn-g" type="button" onclick="A.dispatchCheckoutGPS(this.form)">Use current GPS</button><label>Latitude<input class="inp" name="delivery_lat" type="number" step="any" min="-90" max="90" required></label><label>Longitude<input class="inp" name="delivery_lon" type="number" step="any" min="-180" max="180" required></label>'+check('delivery_consent','I confirm this pin for internal DORMEDS GPS distance calculation and sharing with the assigned rider only.')+'</div>';};
 P.dispatchCardHTML=function(r,i){return ['accepted','pending','quoted','cancelled'].includes(r.status)?'<div data-dd-card="'+i+'" role="status">Loading delivery status…</div>':'';};
 P.loadDispatchCards=async function(staff){
  const state=this._liveRows,who=current(this);if(!state||state.who!==who)return;
@@ -27,13 +27,13 @@ P.loadDispatchCards=async function(staff){
    let h='<p><strong>'+esc(title(d.state))+'</strong></p>';
    if(d.cod_received!=null)h+='<p>COD collected: '+cash(d.cod_received)+'</p>';
    if(d.failure_reason)h+='<p>'+esc(d.failure_reason)+'</p>';
-   if(!staff&&!d.pin_set&&['pending','quoted','accepted','preparing'].includes(d.state)){h+='<div data-dd-form><p>Confirm destination pin for this order.</p><label>Latitude (Google Maps pin)<input class="inp" name="lat" type="number" step="any"></label><label>Longitude<input class="inp" name="lon" type="number" step="any"></label>'+check('consent','I agree to share coordinates with Geoapify for road routing and with the assigned rider.')+btn('Use GPS','pin_gps',r.id,'g')+btn('Save delivery pin','pin',r.id)+'</div>';}
+   if(!staff&&!d.pin_set&&['pending','quoted','accepted','preparing'].includes(d.state)){h+='<div data-dd-form><p>Confirm destination pin for this order.</p><label>Latitude (Google Maps pin)<input class="inp" name="lat" type="number" step="any"></label><label>Longitude<input class="inp" name="lon" type="number" step="any"></label>'+check('consent','I confirm this pin for internal DORMEDS distance calculation and assigned delivery.')+btn('Use GPS','pin_gps',r.id,'g')+btn('Save delivery pin','pin',r.id)+'</div>';}
    if(staff&&d.state==='accepted')h+=btn('Preparing Order','prepare',r.id);
    if(staff&&d.state==='preparing')h+='<div data-dd-form>'+check('stock','Medicines available')+check('rx','Prescription checked where applicable')+check('sealed','Package sealed')+check('details','Order details confirmed')+btn('Ready to Dispatch','dispatch',r.id)+'</div>';
    if(d.otp)h+='<div style="padding:12px;border:1px solid var(--border);border-radius:8px"><p>'+ (staff?'Pharmacy pickup OTP':'Customer delivery OTP')+'</p><strong style="font-size:26px;letter-spacing:4px">'+esc(d.otp)+'</strong><p>Share only when the rider is present. Expires '+esc(new Date(d.otp_expiry).toLocaleString('en-IN'))+'</p></div>';
    else if(d.otp_expiry)h+='<p>OTP expired or locked. Contact Super Admin.</p>';
-   if(d.rider)h+='<p>Rider: '+esc(d.rider.name)+' · '+esc(d.rider.phone||'')+'</p><p>Original route estimate: '+esc(d.eta)+' min</p>'+link('View recent rider location',d.rider.lat,d.rider.lon,false);
-   node.innerHTML=h+(d.rider?routeAttribution:'');node.onclick=e=>this.dispatchClick(e,node,()=>this.loadDispatchCards(staff));
+   if(d.rider)h+='<p>Rider: '+esc(d.rider.name)+' · '+esc(d.rider.phone||'')+'</p><p>'+ (d.distance_basis==='gps_drop'?'ETA not calculated from straight-line GPS distance.':d.eta!=null?'Previous road estimate: '+esc(d.eta)+' min':'') +'</p>'+link('View recent rider location',d.rider.lat,d.rider.lon,false);
+   node.innerHTML=h;node.onclick=e=>this.dispatchClick(e,node,()=>this.loadDispatchCards(staff));
   }catch(e){if(node.isConnected&&who===current(this))node.textContent=msg(e);}
  }));
 };
@@ -50,8 +50,9 @@ P.dispatchClick=async function(e,root,refresh){
   if(field('counselling')){if(!field('counselling').value)throw new Error('Select counselling Yes or No.');data.counselling=field('counselling').value==='yes';}
   if(action==='settings')for(const n of ['rate','minimum','radius','otp_minutes','attempts'])data[n]=Number(field(n).value);
   if(['cancel','failure'].includes(action)){data.reason=window.prompt('Enter reason (package and stock reconciliation must be handled separately)');if(!data.reason)return;}
-  if(['paid','reassign','accept','cancel','failure','renew'].includes(action)&&!window.confirm('Confirm '+action+'?'))return;
-  if(action==='online'){if(!window.confirm('Go online? Your GPS coordinates are shared with Geoapify for delivery route estimates while online.'))return;await this.startDispatchGPS();await refresh();return;}
+  if(action==='accept'){if(!b.dataset.earnings||!Number.isFinite(Number(b.dataset.earnings)))throw Error('Refresh offers.');data.expected_earnings=b.dataset.earnings;if(!window.confirm('Accept delivery for '+cash(data.expected_earnings)+'? Payout is based on pharmacy-to-customer GPS distance only.'))return;}
+  else if(['paid','reassign','cancel','failure','renew'].includes(action)&&!window.confirm('Confirm '+action+'?'))return;
+  if(action==='online'){if(!window.confirm('Go on duty? DORMEDS uses GPS while on duty for delivery discovery and shares recent location with the assigned customer.'))return;await this.startDispatchGPS();await refresh();return;}
   if(action==='offline'){await this.offlineDispatchGPS();await refresh();return;}
   if(action==='audit'){const d=await rpc('view',id);if(current(this)===who&&root.isConnected){const out=document.createElement('div');out.textContent=(d.events||[]).map(x=>new Date(x.at).toLocaleString('en-IN')+' — '+x.action+' '+(x.detail||'')).join(' | ');b.after(out);}return;}
   const res=await rpc(action,id,data);
@@ -94,24 +95,25 @@ P.startDispatchGPS=async function(){
   let p=this._ddPosition;
   if(!p||Date.now()-p.at>45000){p=await gps();if(!active())return;this._ddPosition={...p,at:Date.now()};}
   if(!await this.dispatchLocationWrite(who,generation,{lat:p.lat,lon:p.lon,online:true})||!active())return;
-  const route=await sb().functions.invoke('delivery-routing',{body:{}});
+  const route=await sb().rpc('dormeds_dispatch_gps_offers');
   if(!active())return;
-  this._ddRoutingError=route.data?.limited?'Free routing quota reached. New offers will resume when routing is available.':route.error?'Road routing unavailable or not configured. No estimated payout will be fabricated.':Number(route.data?.failed)>0?'Some road routes could not be calculated. Only verified road quotes are shown.':'';
- }catch{if(active())this._ddRoutingError='GPS/routing unavailable; offers will expire automatically.';}finally{busy=false;}
+  this._ddRoutingError=route.error?'GPS offers unavailable. Refresh or go on duty again.':'';
+ }catch{if(active())this._ddRoutingError='GPS unavailable; offers will expire automatically.';}finally{busy=false;}
  const root=by('dd-rider');if(active()&&root&&!root.contains(document.activeElement))await this.loadDispatchRider();
  };
  this._ddTimer=setInterval(tick,30000);void tick();
 };
-const routeAttribution='<small>Road estimates: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>';
+const routeNotice='<small>GPS distance is straight-line, not road distance. Only pharmacy-to-customer distance counts for payout (subject to configured minimum). Google Maps navigation is available after acceptance.</small>';
+const acceptOffer=o=>'<button type="button" class="btn btn-p" data-dd-action="accept" data-dd-id="'+esc(o.order_id)+'" data-earnings="'+esc(o.earnings)+'">Accept delivery</button>';
 const riderHTML=()=>panel('Delivery Partner', '<div id="dd-rider" role="status">Loading real delivery requests…</div>');
 P.loadDispatchRider=async function(){
  const root=by('dd-rider'),who=current(this);if(!root)return;
  try{const d=await rpc('rider_home');if(!root.isConnected||who!==current(this))return;
  const on=this._ddWatch!=null;
- let html='<p><strong>'+ (on&&d.online?'Online · GPS active':'Offline / GPS not active')+'</strong></p>'+btn(on?'Go offline':'Go online',on?'offline':'online')+'<p>'+esc(this._ddRoutingError||'Keep this portal open for live offers.')+'</p>'+routeAttribution;
+ let html='<p><strong>'+ (on&&d.online?'On duty · GPS active':'Off duty / GPS not active')+'</strong></p>'+btn(on?'Go off duty':'Go on duty',on?'offline':'online')+'<p>'+esc(this._ddRoutingError||'Keep this portal open for live offers.')+'</p>'+routeNotice;
  const earn=d.earnings||{};html+=panel('Earnings','<p>Today '+cash(earn.today)+' · Week '+cash(earn.week)+' · Month '+cash(earn.month)+'</p><p>Pending payout '+cash(earn.pending)+' · Paid payout '+cash(earn.paid)+'</p>');
- html+=panel('Nearby delivery requests',(d.offers||[]).map(o=>panel(o.pharmacy_name,'<p>Order '+esc(o.order_id)+'</p><p>Approximate areas: '+esc(o.pickup_area_lat)+', '+esc(o.pickup_area_lon)+' → '+esc(o.drop_area_lat)+', '+esc(o.drop_area_lon)+'</p><p>Pickup '+km(o.pickup_km)+' · Drop '+km(o.drop_km)+' · Total '+km(Number(o.pickup_km)+Number(o.drop_km))+'</p><p>Estimated '+esc(o.eta)+' min · COD '+cash(o.subtotal)+'</p><h3>'+cash(o.earnings)+' · '+cash(o.rate)+'/km</h3>'+btn('Accept','accept',o.order_id)+btn('Decline','decline',o.order_id,'g'))).join('')||'<p>No eligible quoted requests.</p>');
- html+=(d.jobs||[]).map(j=>{const active=['assigned','en_route','out_for_delivery','physical_verification','delivery_verified'].includes(j.state),pickup=['assigned','en_route'].includes(j.state);let h='<p>'+esc(j.pharmacy_name)+' · '+esc(title(j.state))+'</p><p>Locked earnings '+cash(j.earnings)+(j.payout_at?' · Paid':'')+'</p>';
+ html+=panel('Nearby delivery requests',(d.offers||[]).map(o=>panel(o.pharmacy_name,'<p>Order '+esc(o.order_id)+'</p><p>Approximate areas: '+esc(o.pickup_area_lat)+', '+esc(o.pickup_area_lon)+' → '+esc(o.drop_area_lat)+', '+esc(o.drop_area_lon)+'</p><p>Pickup GPS: '+km(o.pickup_km)+' (not payable)</p><p>Delivery GPS: '+km(o.drop_km)+' (payable)</p><p>Total GPS: '+km(Number(o.pickup_km)+Number(o.drop_km))+' · COD '+cash(o.subtotal)+'</p><h3>'+cash(o.earnings)+' · '+cash(o.rate)+'/delivery km</h3>'+(Number(o.earnings)>Number(o.drop_km)*Number(o.rate)+0.005?'<p>Minimum payout applied</p>':'')+acceptOffer(o)+btn('Decline','decline',o.order_id,'g'))).join('')||'<p>No eligible quoted requests.</p>');
+ html+=(d.jobs||[]).map(j=>{const active=['assigned','en_route','out_for_delivery','physical_verification','delivery_verified'].includes(j.state),pickup=['assigned','en_route'].includes(j.state);let h='<p>'+esc(j.pharmacy_name)+' · '+esc(title(j.state))+'</p><p>Locked earnings '+cash(j.earnings)+(j.payout_at?' · Paid':'')+'</p>'+(j.distance_basis==='gps_drop'?'<p>Payable delivery GPS: '+km(j.drop_km)+' · '+cash(j.rate)+'/km</p>':j.distance_basis==='road_total'?'<p>Previous road-based payout (unchanged)</p>':'');
  if(active){h+='<p>'+esc(j.address)+' · '+esc(j.phone)+'</p>'+ (pickup?link('Navigate to Pharmacy',j.pickup_lat,j.pickup_lon):link('Navigate to Customer',j.drop_lat,j.drop_lon));
  if(j.state==='assigned')h+=btn('En route to pharmacy','en_route',j.order_id);
  h+='<div data-dd-form><label>'+ (pickup?'Pickup':'Delivery')+' OTP<input class="inp" name="otp" inputmode="numeric" maxlength="6" autocomplete="off"></label>';
@@ -125,7 +127,7 @@ P.loadDispatchRider=async function(){
 P.loadDispatchAdmin=async function(){
  const root=by('dd-admin'),who=current(this);if(!root)return;
  try{const d=await rpc('admin');if(!root.isConnected||who!==current(this))return;const s=d.settings;
- root.innerHTML=panel('Dispatch settings','<div data-dd-form><label>₹ / km<input class="inp" name="rate" type="number" step="0.01" value="'+esc(s.rate)+'"></label><label>Minimum payout<input class="inp" name="minimum" type="number" step="0.01" value="'+esc(s.minimum)+'"></label><label>Maximum discovery radius (km)<input class="inp" name="radius" type="number" value="'+esc(s.radius)+'"></label>'+'<label>OTP validity (minutes)<input class="inp" name="otp_minutes" type="number" value="'+esc(s.otp_minutes)+'"></label><label>OTP attempt limit<input class="inp" name="attempts" type="number" value="'+esc(s.attempts)+'"></label>'+btn('Save settings','settings')+'</div>')+
+ root.innerHTML=panel('Dispatch settings','<div data-dd-form><label>₹ / delivery GPS km<input class="inp" name="rate" type="number" step="0.01" value="'+esc(s.rate)+'"></label><label>Minimum payout<input class="inp" name="minimum" type="number" step="0.01" value="'+esc(s.minimum)+'"></label><label>Maximum discovery radius (km)<input class="inp" name="radius" type="number" value="'+esc(s.radius)+'"></label>'+'<label>OTP validity (minutes)<input class="inp" name="otp_minutes" type="number" value="'+esc(s.otp_minutes)+'"></label><label>OTP attempt limit<input class="inp" name="attempts" type="number" value="'+esc(s.attempts)+'"></label>'+btn('Save settings','settings')+'</div>')+
  panel('Registered riders',(d.riders||[]).map(r=>'<p>'+esc(r.full_name)+' · '+esc(r.status)+' · '+(r.online?'Online':'Offline')+'</p>').join('')||'No riders.')+
  panel('Delivery assignments',(d.jobs||[]).map(j=>panel(j.order_id,'<p>'+esc(title(j.state))+' · '+cash(j.earnings)+' · '+esc(j.rider_id||'Unassigned')+'</p>'+btn('Audit events','audit',j.order_id,'g')+(['assigned','en_route','out_for_delivery','physical_verification'].includes(j.state)?btn('Renew OTP','renew',j.order_id,'g'):'')+(['assigned','en_route'].includes(j.state)?btn('Search for replacement','reassign',j.order_id):'')+(['preparing','searching','assigned','en_route'].includes(j.state)?btn('Cancel','cancel',j.order_id,'g'):'')+(['out_for_delivery','physical_verification'].includes(j.state)?btn('Record delivery failure','failure',j.order_id,'g'):'')+(j.state==='completed'&&!j.payout_at?btn('Record payout paid','paid',j.order_id):''))).join('')||'No dispatches.');
  root.onclick=e=>this.dispatchClick(e,root,()=>this.loadDispatchAdmin());
