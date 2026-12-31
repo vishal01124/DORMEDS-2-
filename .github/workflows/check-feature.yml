@@ -1,0 +1,46 @@
+name: DORMEDS feature static checks
+on:
+  push:
+    branches: [feature/secure-auth-booking-flow]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse JavaScript
+        run: for file in *.js; do node --check "$file" || exit 1; done
+      - name: Smoke test care module initialization
+        run: node tests/care-smoke.cjs
+
+      - name: Smoke test pharmacy location and discovery contract
+        run: node tests/pharmacy-smoke.cjs
+
+      - name: Smoke test guest route and login separation
+        run: node tests/guest-smoke.cjs
+
+      - name: Smoke test centre dashboard and login recovery
+        run: node tests/centre-login-smoke.cjs
+
+      - name: Smoke test centre onboarding contract
+        run: node tests/centre-registration-smoke.cjs
+
+      - name: Smoke test approval network recovery
+        run: node tests/centre-approval-recovery-smoke.cjs
+
+      - name: Smoke test category isolation and open physiotherapy appointments
+        run: node tests/physio-open-booking-smoke.cjs
+
+      - name: Smoke test live medicine comparison and staff prices
+        run: node tests/medicine-comparison-smoke.cjs
+
+      - name: Test pharmacy onboarding in isolated PostgreSQL
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dormeds-db-test" --no-audit --no-fund --save-exact @electric-sql/pglite@0.6.4
+          NODE_PATH="$RUNNER_TEMP/dormeds-db-test/node_modules" node tests/pharmacy-registration-db.cjs
+
+      - name: Test partner removal and delivery approval in isolated PostgreSQL
+        run: NODE_PATH="$RUNNER_TEMP/dormeds-db-test/node_modules" node tests/partner-management-db.cjs

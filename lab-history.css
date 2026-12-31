@@ -1,0 +1,31 @@
+.dm-lab-record,.dm-report{margin:14px 0;border:1px solid var(--border);border-radius:16px;background:var(--bg-primary);overflow-wrap:anywhere}
+.dm-lab-record summary{cursor:pointer;list-style:none;padding:16px;display:grid;gap:7px;font-size:14px;color:var(--text-secondary)}
+.dm-lab-record summary::-webkit-details-marker{display:none}
+.dm-lab-record summary strong{color:var(--text-primary);font-size:18px}
+.dm-lab-line{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--text-primary)}
+.dm-lab-line small{letter-spacing:.04em}
+.dm-lab-open{border-radius:10px;padding:9px 14px;background:#215bd6;color:white;font-weight:600}
+.dm-lab-record[open]>.dm-lab-line,.dm-lab-record[open]>summary .dm-lab-open{display:none}
+.dm-lab-record[open]>summary .dm-lab-line:last-child:after{content:'Hide details ↑';color:var(--text-secondary)}
+.dm-lab-body{border-top:1px solid var(--border);padding:0 16px 16px;font-size:14px}
+.dm-lab-body h4{font-size:16px;margin:18px 0 8px}
+.dm-lab-body dl>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)}
+.dm-lab-body dt{color:var(--text-secondary)}
+.dm-lab-body dd{text-align:right;margin:0;max-width:65%}
+.dm-lab-body .dm-care-actions,.dm-lab-body p{margin:10px 0}
+.dm-report summary{cursor:pointer;font-weight:600;padding:14px;color:var(--text-primary)}
+.dm-report summary:after{content:' +'}
+.dm-report[open] summary:after{content:' −'}
+.dm-report form,.dm-report [data-files]{padding:0 14px 14px;display:grid;gap:10px;min-width:0;font-size:14px}
+.dm-report button,.dm-lab-body a{white-space:normal;text-align:center}
+#my-lab-bookings h3{margin:12px 0}
+.dm-report{padding:14px}
+.dm-report-head,.dm-report-file,.dm-lab-search{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dm-report-head h4{margin:0!important}
+.dm-report-test{margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px}
+.dm-report-test[hidden]{display:none}
+.dm-report-test [data-files],.dm-report-test form{padding:8px 0 0}
+.dm-report-ready{color:var(--text-primary);font-weight:600}
+.dm-report-file{border-top:1px solid var(--border);padding:8px 0}
+.dm-lab-search label{flex:1;min-width:180px}
+.dm-lab-search{margin:12px 0}

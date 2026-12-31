@@ -1,0 +1,54 @@
+name: Diagnose DORMEDS direct PostgreSQL authentication (read only)
+
+on:
+  push:
+    branches:
+      - feature/secure-auth-booking-flow
+    paths:
+      - '.github/workflows/diagnose-supabase-direct.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dormeds-postgres-direct-check
+  cancel-in-progress: false
+
+jobs:
+  diagnostic:
+    name: Check direct PostgreSQL endpoint with SELECT 1
+    if: github.ref == 'refs/heads/feature/secure-auth-booking-flow'
+    runs-on: ubuntu-latest
+    environment: supabase-production
+    timeout-minutes: 4
+    steps:
+      - name: Check PostgreSQL client
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || { echo '::error::PostgreSQL client unavailable on runner.'; exit 1; }
+          psql --version
+
+      - name: Direct read-only database connection
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGHOST: db.qnykfkkppeolnmahwtfz.supabase.co
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+          PGOPTIONS: '-c default_transaction_read_only=on -c statement_timeout=10000'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$PGPASSWORD" ]]; then
+            echo '::error::SUPABASE_DB_PASSWORD is unavailable.'
+            exit 1
+          fi
+          echo 'Checking direct database endpoint using encrypted connection; no pooler or migrations.'
+          psql -X -w --set=ON_ERROR_STOP=1 --tuples-only --no-align --command='SELECT 1;'
+          echo 'Direct authentication succeeded; read-only SELECT 1 completed.' >> "$GITHUB_STEP_SUMMARY"
+
+# No schema changes, no data modifications, no migration commands.

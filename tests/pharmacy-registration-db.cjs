@@ -1,0 +1,77 @@
+/* Isolated PostgreSQL test; install PGlite locally (not into the deployed app).
+   NODE_PATH=/tmp/dormeds-pharmacy-test/node_modules node tests/pharmacy-registration-db.cjs */
+const {PGlite}=require('@electric-sql/pglite');
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+(async()=>{
+ const db=new PGlite();
+ const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const owner=uid(1),a=uid(2),b=uid(3),c=uid(4),patient=uid(5),reject=uid(6),unverified=uid(7);
+ await db.exec(`
+ create role anon; create role authenticated;
+ create schema auth;
+ create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+ create table auth.users(id uuid primary key,email text unique,email_confirmed_at timestamptz,created_at timestamptz default now(),raw_user_meta_data jsonb default '{}'::jsonb);
+ create table public.user_profiles(user_id uuid primary key references auth.users,role text not null,status text not null,admin_role text,centre_id uuid,updated_at timestamptz default now());
+ create table public.app_admins(user_id uuid,role text);
+ create table public.physio_bookings(customer_id uuid); create table public.lab_bookings(customer_id uuid);
+ create table public.centre_registration_requests(applicant_user_id uuid,email text,status text);
+ create table public.partner_pharmacies(id uuid primary key default gen_random_uuid(),owner_user_id uuid unique references public.user_profiles,name text,address text,phone text,latitude double precision,longitude double precision,active boolean,is_open boolean);
+ create function public.dormeds_is_owner() returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from public.app_admins where user_id=auth.uid() and role='owner') $$;
+ grant usage on schema auth to anon,authenticated; grant execute on function auth.uid() to anon,authenticated;
+ `);
+ for(const [id,email,verified] of [[owner,'owner@example.test',true],[a,'a@example.test',true],[b,'b@example.test',true],[c,'c@example.test',true],[patient,'patient@example.test',true],[reject,'reject@example.test',true],[unverified,'unverified@example.test',false]]){
+  await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3 then now() else null end)',[id,email,verified]);
+  await db.query("insert into user_profiles(user_id,role,status) values($1,'customer','active')",[id]);
+ }
+ await db.query("insert into app_admins values($1,'owner')",[owner]);
+ await db.query("insert into lab_bookings values($1)",[patient]);
+ await db.exec(fs.readFileSync('supabase/migrations/202612270018_pharmacy_registration.sql','utf8'));
+ await db.exec(fs.readFileSync('supabase/migrations/202612270020_pharmacy_signup_tracking.sql','utf8'));
+ await db.query("update auth.users set raw_user_meta_data='{\"dormeds_onboarding\":\"pharmacy\"}' where id in ($1,$2,$3)",[a,unverified,owner]);
+ const details={name:'TEST ONLY',owner_name:'Test owner',phone:'1234567890',address:'Test address',latitude:23,longitude:72,licence_reference:'TEST-LIC'};
+ const select=async(sql,params=[])=> (await db.query(sql,params)).rows;
+ const as=async(id,role='authenticated')=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id||'']);await db.exec('set role '+role);};
+ const admin=async()=>db.exec('reset role');
+ const apply=async()=> (await select('select public.dormeds_pharmacy_apply($1::jsonb) id',[JSON.stringify(details)]))[0].id;
+ const review=async(id,yes,checked)=> (await select('select public.dormeds_review_pharmacy_request($1,$2,$3) id',[id,yes,checked]))[0].id;
+ const manual=async(email,verified=true)=> (await select('select public.dormeds_manual_pharmacy_add($1,$2::jsonb,$3) result',[email,JSON.stringify(details),verified]))[0].result;
+ const claim=async()=> (await select('select public.dormeds_claim_pharmacy_invite() id'))[0].id;
+ const incomplete=()=>select('select * from public.dormeds_pharmacy_incomplete_signups()');
+ await as(null,'anon');await assert.rejects(incomplete,/permission denied/);
+ await as(a);await assert.rejects(incomplete,/Super Admin/);
+ await as(owner);const initial=await incomplete();assert.equal(initial.length,2);assert.equal(initial.find(r=>r.email==='unverified@example.test').email_verified,false);assert.equal(initial.find(r=>r.email==='a@example.test').email_verified,true);
+ await as(null,'anon');
+ await assert.rejects(apply,/permission denied/);
+ await assert.rejects(select('select * from pharmacy_registration_requests'),/permission denied/);
+ await as(unverified);await assert.rejects(apply,/Verify/);
+ await as(patient);await assert.rejects(apply,/dedicated email/);
+ await as(a);const rid=await apply();assert.equal(await apply(),rid);
+ assert.equal((await select('select status from pharmacy_registration_requests'))[0].status,'pending');
+ await assert.rejects(review(rid,true,true),/Super Admin/);
+ await assert.rejects(manual('z@example.test'),/Super Admin/);
+ await assert.rejects(select("update pharmacy_registration_requests set status='approved'"),/permission denied/);
+ await assert.rejects(select('select public.dormeds_finish_pharmacy_request($1,$2)',[rid,a]),/permission denied/);
+ await admin();assert.equal((await select('select role from user_profiles where user_id=$1',[a]))[0].role,'customer');
+ await as(b);assert.equal((await select('select * from pharmacy_registration_requests')).length,0);
+ await as(owner);assert.equal((await select('select * from pharmacy_registration_requests')).length,1);assert.deepEqual((await incomplete()).map(r=>r.email),['unverified@example.test']);
+ await assert.rejects(review(rid,true,false),/Verify pharmacy licence/);
+ const pharmacyId=await review(rid,true,true);assert.ok(pharmacyId);
+ await admin();assert.equal((await select('select role from user_profiles where user_id=$1',[a]))[0].role,'pharmacy');
+ const pharmacy=(await select('select * from partner_pharmacies where owner_user_id=$1',[a]))[0];assert.equal(pharmacy.id,pharmacyId);assert.equal(pharmacy.active,true);assert.equal(pharmacy.is_open,false);
+ await as(owner);await assert.rejects(review(rid,true,true),/Pending request/);
+ await assert.rejects(manual('b@example.test',false),/Verify pharmacy licence/);
+ await assert.rejects(manual('patient@example.test'),/dedicated email/);
+ const manualApproved=await manual('b@example.test');assert.equal(manualApproved.status,'approved');assert.ok(manualApproved.pharmacy_id);
+ const invitation=await manual('unverified@example.test');assert.equal(invitation.status,'invited');assert.equal((await incomplete()).length,0);
+ await as(c);assert.equal(await claim(),null);
+ await as(unverified);await assert.rejects(claim(),/Verify/);
+ await admin();await db.query('update auth.users set email_confirmed_at=now() where id=$1',[unverified]);
+ await as(unverified);const invitedId=await claim();assert.ok(invitedId);
+ assert.equal((await select('select status from pharmacy_registration_requests'))[0].status,'approved');
+ await as(reject);const rejected=await apply();
+ await as(owner);assert.equal(await review(rejected,false,false),null);
+ await as(reject);assert.notEqual(await apply(),rejected);
+ await admin();assert.equal((await select('select count(*)::int n from partner_pharmacies'))[0].n,3);
+ await db.close();console.log('PostgreSQL: verified email, pending/approve/reject, owner-only approval, RLS isolation, manual verified/invite activation, no duplicate and no auto-open passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

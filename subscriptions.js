@@ -8,7 +8,7 @@ Object.assign(DormedsApp.prototype, {
 
   // ===== SUBSCRIPTION SCREEN =====
   cSubscription() {
-    const { active, plan, sub, daysLeft, expired, bptCredits } = this.db.checkSubscription('U1');
+    const { active, plan, sub, daysLeft, expired, bptCredits } = this.db.checkSubscription(this.user?.id);
     const plans = this.db.get('subscription_plans');
 
     const activeCard = active ? `
@@ -71,7 +71,7 @@ Object.assign(DormedsApp.prototype, {
       </div>
       <div class="card" style="padding:var(--s-5)">
         <h4 style="margin-bottom:var(--s-4)">📋 Subscription History</h4>
-        ${this.db.get('subscriptions').filter(s=>s.userId==='U1').map(s=>`
+        ${this.db.get('subscriptions').filter(s=>s.userId===this.user?.id).map(s=>`
           <div class="dl-item">
             <div class="dl-av" style="background:${s.planId==='SP2'?'#8B5CF6':'var(--primary)'}">${s.planId==='SP2'?'⭐':'💊'}</div>
             <div style="flex:1"><div style="font-weight:600;font-size:var(--text-sm)">${s.planName} Plan</div>
@@ -123,10 +123,10 @@ Object.assign(DormedsApp.prototype, {
     const now = new Date();
     const end = new Date(now);
     end.setDate(end.getDate() + 30);
-    const existing = this.db.get('subscriptions').find(s=>s.userId==='U1'&&s.status==='active');
+    const existing = this.db.get('subscriptions').find(s=>s.userId===this.user?.id&&s.status==='active');
     if (existing) this.db.update('subscriptions', existing.id, {status:'cancelled'});
     this.db.add('subscriptions', {
-      id: 'SUB' + Date.now(), userId:'U1', planId, planName:plan.name,
+      id: 'SUB' + Date.now(), userId:this.user?.id, planId, planName:plan.name,
       status:'active', startDate:now.toISOString().split('T')[0],
       endDate:end.toISOString().split('T')[0], autoRenew:true,
       bptCredits:planId==='SP2'?2:0, bptUsed:0, payMethod:'UPI', amount:plan.price,
@@ -138,7 +138,7 @@ Object.assign(DormedsApp.prototype, {
   },
 
   cancelSubscription() {
-    const sub = this.db.get('subscriptions').find(s=>s.userId==='U1'&&s.status==='active');
+    const sub = this.db.get('subscriptions').find(s=>s.userId===this.user?.id&&s.status==='active');
     if (!sub) return;
     if (confirm('Cancel your subscription? You will lose access at end of billing period.')) {
       this.db.update('subscriptions', sub.id, {status:'cancelled', autoRenew:false});
@@ -151,7 +151,7 @@ Object.assign(DormedsApp.prototype, {
 
   // Subscription banner for home screen
   getSubBanner() {
-    const { active, plan, daysLeft } = this.db.checkSubscription('U1');
+    const { active, plan, daysLeft } = this._guestBrowsing?{active:false}:this.db.checkSubscription(this.user?.id);
     if (!active) return `
       <div class="sub-banner" onclick="location.hash='#/customer/subscription'" style="background:linear-gradient(135deg,var(--primary),#8B5CF6);border-radius:var(--r-xl);padding:var(--s-4) var(--s-5);margin-bottom:var(--s-5);cursor:pointer;display:flex;align-items:center;gap:var(--s-4)">
         <div style="font-size:32px">💎</div>

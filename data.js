@@ -37,23 +37,7 @@ const SYNONYMS = {
 
 // ---- Complete Seed Data ----
 const SEED = {
-  users: [
-    { id:'U1', name:'Rahul Sharma', phone:'9876543210', email:'rahul@gmail.com', role:'customer', avatar:'RS',
-      addresses:[
-        {id:'A1',type:'Home',icon:'🏠',address:'42, Sector 15, Noida, UP 201301',default:true},
-        {id:'A2',type:'Office',icon:'🏢',address:'5th Floor, Tower B, Cyber City, Gurgaon 122002',default:false}
-      ],
-      settings:{darkMode:true,notifications:true}, saved:['M5','M12'], createdAt:'2025-01-15T10:30:00Z'
-    },
-    { id:'U2', name:'Priya Patel', phone:'9876543211', email:'priya@gmail.com', role:'customer', avatar:'PP',
-      addresses:[{id:'A3',type:'Home',icon:'🏠',address:'18, MG Road, Bengaluru, Karnataka 560001',default:true}],
-      settings:{darkMode:true,notifications:true}, saved:['M3','M8'], createdAt:'2025-02-20T14:00:00Z'
-    },
-    { id:'U3', name:'Amit Kumar', phone:'9876543212', email:'amit@gmail.com', role:'customer', avatar:'AK',
-      addresses:[{id:'A4',type:'Home',icon:'🏠',address:'101, Lajpat Nagar, New Delhi 110024',default:true}],
-      settings:{darkMode:false,notifications:true}, saved:[], createdAt:'2025-03-05T09:15:00Z'
-    },
-  ],
+  users: [],
 
   pharmacies: [
     { id:'P1', name:'MedPlus', owner:'Dr. Suresh Reddy', phone:'9876500001', license:'DL-2024-MH-001234',
@@ -224,21 +208,7 @@ const SEED = {
   // ---- DORMEDS 3.0 NEW TABLES ----
 
   // ---- Admin Users (role-based access) ----
-  admin_users: [
-    { id:'SA1', username:'superadmin', name:'Vishal Sharma (Super Admin)',
-      // password: Admin@1234  (stored as base64 of SHA-like string for demo)
-      password_b64: 'QWRtaW5AMTIzNA==',
-      role:'super_admin', active:true, email:'superadmin@dormeds.com',
-      createdAt:'2024-01-01T00:00:00Z', lastLogin:null },
-    { id:'ADM1', username:'admin1', name:'Kavya Reddy',
-      password_b64: 'YWRtaW4xMjM=',
-      role:'admin', active:true, email:'kavya@dormeds.com',
-      createdAt:'2024-03-01T00:00:00Z', lastLogin:null },
-    { id:'OPS1', username:'ops1', name:'Rajan Mehta',
-      password_b64: 'b3BzMTIz',
-      role:'ops', active:true, email:'rajan@dormeds.com',
-      createdAt:'2024-06-01T00:00:00Z', lastLogin:null },
-  ],
+  admin_users: [],
 
   // ---- Delivery Checklists ----
   delivery_checklists: [
@@ -735,21 +705,6 @@ class DormedsDB {
       'cancelled': [],
     };
     return (valid[current] || []).includes(next);
-  }
-
-  // Admin user auth helpers
-  verifyAdminPassword(username, password) {
-    const users = this.get('admin_users');
-    const user = users.find(u => u.username === username && u.active);
-    if (!user) return null;
-    // Demo: compare base64 encoded password
-    const encoded = btoa(password);
-    if (encoded === user.password_b64) return user;
-    return null;
-  }
-
-  getAdminUser(username) {
-    return this.get('admin_users').find(u => u.username === username) || null;
   }
 
   // Generate 4-digit delivery OTP

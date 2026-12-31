@@ -120,7 +120,7 @@ proto._dmFetchNearby = async function(kind, user) {
 
     const { data, error } = await supabase
       .from('service_centres')
-      .select('*')
+      .select('id,name,address,phone,latitude,longitude,services,service_centre_services(service_name,charge,active)')
       .eq('category', kind)
       .eq('subscription_status', 'active')
       .gte('subscription_end', today);
@@ -142,7 +142,7 @@ proto._dmFetchNearby = async function(kind, user) {
         address: item.address,
         phone: item.phone || '',
         hours: '',
-        services: item.services || '',
+        services: (item.service_centre_services || []).filter(service => service.active).map(service => service.service_name).join('\n') || item.services || '',
         lat,
         lon,
         distance: this._dmNearbyDistance(
