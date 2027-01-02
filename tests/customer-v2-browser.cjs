@@ -26,6 +26,17 @@ const server=http.createServer((req,res)=>{
  res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');res.end(fs.readFileSync(f));
 });
 async function noOverflow(page,label){await page.waitForTimeout(350);const {scroll,w}=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,w:innerWidth}));assert.ok(scroll<=w+2,`${label}: horizontal overflow ${scroll} / ${w}`);}
+async function checkPhoto(page,selector,label){
+ const result=await page.locator(selector).evaluate(async el=>{
+  const style=getComputedStyle(el,'::before'), match=style.backgroundImage.match(/url\("?([^")]+)"?\)/);
+  const image=new Image();if(match)image.src=match[1];await image.decode();
+  const w=parseFloat(style.width),h=parseFloat(style.height);
+  return {w,h,ratio:image.naturalWidth/image.naturalHeight,mode:style.backgroundSize,card:el.clientWidth};
+ });
+ assert.equal(result.mode,'contain',label+' should never crop a face');
+ assert.ok(Math.abs(result.w/result.h-result.ratio)<.015,label+' native framing');
+ assert.ok(result.w<=result.card+1,label+' photo fully fits card');
+}
 async function main(){
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox']});
@@ -37,7 +48,7 @@ async function main(){
   const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/#/customer/home');
   await page.locator('.dv-home-hero').waitFor();await page.getByText('Fixture Pharmacy',{exact:true}).waitFor();
-  await noOverflow(page,'home '+width);assert.equal(await page.locator('#homeSearch').count(),1);
+  await noOverflow(page,'home '+width);await checkPhoto(page,'.dv-home-hero','Doctor '+width);await checkPhoto(page,'.dv-lab-banner','Lab banner '+width);assert.equal(await page.locator('#homeSearch').count(),1);
   assert.equal(await page.locator('#partner-pharmacy-results').count(),1);assert.equal(await page.locator('.dv-service').count(),3);
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'home-'+width+'.png'),fullPage:true});
@@ -68,12 +79,12 @@ async function main(){
   assert.equal(await page.evaluate(()=>window.__rpcs.includes('dormeds_submit_dispatch_checkout')),false);
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'checkout-'+width+'.png'),fullPage:true});
   await page.evaluate(()=>location.hash='#/customer/home');await page.locator('.dv-home-hero').waitFor();
-  await page.locator('.dv-service[href="#/customer/labbook"]').click();await page.getByText('Book Laboratory Tests').waitFor();await page.locator('.dv-care-lab').waitFor();await noOverflow(page,'lab '+width);
+  await page.locator('.dv-service[href="#/customer/labbook"]').click();await page.getByText('Book Laboratory Tests').waitFor();await page.locator('.dv-care-lab').waitFor();await noOverflow(page,'lab '+width);await checkPhoto(page,'.dv-care-lab','Lab booking '+width);if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'lab-banner-'+width+'.png'),fullPage:true});
   await page.getByRole('button',{name:/Lab Visit/}).click();await page.getByRole('button',{name:/Find centres near selected location/}).click();await page.getByText('Fixture lab centre',{exact:true}).waitFor();await page.getByRole('button',{name:'Select',exact:true}).click();
   await page.getByText('Choose one or more tests').waitFor();await page.locator('.dm-care-grid input[type=checkbox]').nth(0).check();await page.locator('.dm-care-grid input[type=checkbox]').nth(1).check();assert.match(await page.locator('#lab-total').innerText(),/2 selected/);
   await page.getByRole('button',{name:'Continue to patient details'}).click();await page.locator('#care-date').waitFor();await noOverflow(page,'lab details '+width);
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'lab-'+width+'.png'),fullPage:true});
-  await page.evaluate(()=>location.hash='#/customer/bptbook');await page.locator('.dv-care-physio').waitFor();await page.getByRole('button',{name:/Clinic Visit/}).click();await page.getByRole('button',{name:/Find centres near selected location/}).click();await page.getByText('Fixture physio centre',{exact:true}).waitFor();await page.getByRole('button',{name:'Select',exact:true}).click();
+  await page.evaluate(()=>location.hash='#/customer/bptbook');await page.locator('.dv-care-physio').waitFor();await checkPhoto(page,'.dv-care-physio','Physio booking '+width);await noOverflow(page,'physio banner '+width);if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'physio-banner-'+width+'.png'),fullPage:true});await page.getByRole('button',{name:/Clinic Visit/}).click();await page.getByRole('button',{name:/Find centres near selected location/}).click();await page.getByText('Fixture physio centre',{exact:true}).waitFor();await page.getByRole('button',{name:'Select',exact:true}).click();
   await page.getByRole('button',{name:/Pain management/}).click();await page.locator('#care-date').waitFor();await noOverflow(page,'physio '+width);
   await page.evaluate(()=>location.hash='#/customer/orders');await page.getByText('Customer delivery OTP',{exact:true}).waitFor();assert.equal(await page.getByText('Pharmacy pickup OTP',{exact:true}).count(),0);assert.match(await page.locator('[data-dd-card]').innerText(),/845203/);await noOverflow(page,'orders '+width);
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'orders-'+width+'.png'),fullPage:true});
