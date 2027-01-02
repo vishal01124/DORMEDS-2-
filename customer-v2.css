@@ -52,9 +52,14 @@ html[data-customer-v2][data-theme=dark] {--primary:#33d3bd;--primary-hover:#7ae5
 [data-customer-v2] .dv-location strong{font-size:14px}
 [data-customer-v2] .dv-location-change{margin-left:auto;color:var(--primary);display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700}
 [data-customer-v2] .dv-location-change .dv-icon{width:16px;height:16px}
-[data-customer-v2] .dv-home-hero{border-radius:22px;min-height:240px;display:flex;align-items:center;overflow:hidden;background:#073346 url('assets/customer-v2/healthcare-hero.webp') center 40%/cover no-repeat;position:relative;isolation:isolate;box-shadow:var(--shadow-md)}
-[data-customer-v2] .dv-home-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#071c30ed 0%,#071c30b8 33%,#071c3000 76%)}
-[data-customer-v2] .dv-hero-copy{padding:clamp(22px,4vw,48px);width:64%;color:#fff}
+[data-customer-v2] .dv-home-hero{border-radius:22px;min-height:260px;display:flex;align-items:center;overflow:hidden;background:#071c30;position:relative;isolation:isolate;box-shadow:var(--shadow-md)}
+/* Keep every photographic subject in frame at all viewport widths.
+   The right illustration keeps its native aspect ratio; only its empty
+   left margin blends into the card background. No cover-cropping. */
+[data-customer-v2] :is(.dv-home-hero,.dv-lab-banner,.dv-care-hero)::before{content:"";position:absolute;top:0;right:0;height:100%;aspect-ratio:var(--dv-photo-ratio);background-image:var(--dv-photo);background-position:right center;background-repeat:no-repeat;background-size:contain;z-index:-1;mask-image:linear-gradient(to right,transparent 0%,#000 30%);pointer-events:none}
+[data-customer-v2] .dv-home-hero{--dv-photo:url('assets/customer-v2/healthcare-hero.webp');--dv-photo-ratio:3/2}
+[data-customer-v2] .dv-home-hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#071c30 0%,#071c30 32%,#071c30b0 46%,transparent 66%)}
+[data-customer-v2] .dv-hero-copy{padding:clamp(22px,4vw,48px);width:60%;color:#fff}
 [data-customer-v2] .dv-hero-copy h1{font-size:clamp(27px,4.6vw,49px);color:#fff;line-height:1.07;letter-spacing:-.045em;font-weight:800}
 [data-customer-v2] .dv-hero-copy p{font-size:clamp(12px,1.5vw,17px);line-height:1.45;margin:12px 0 20px;color:#e5f6fa;max-width:300px}
 [data-customer-v2] .dv-hero-link{display:inline-flex;align-items:center;gap:7px;background:#fff;color:#064840;padding:10px 14px;border-radius:11px;font-weight:750;font-size:13px;min-height:42px}
@@ -77,8 +82,8 @@ html[data-customer-v2][data-theme=dark] {--primary:#33d3bd;--primary-hover:#7ae5
 [data-customer-v2] .dv-quick:hover{border-color:var(--primary);color:var(--primary)}
 [data-customer-v2] .dv-quick>span{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--primary-subtle);color:var(--primary)}
 [data-customer-v2] .dv-quick strong{font-size:12px;line-height:1.25}
-[data-customer-v2] .dv-lab-banner{display:flex;align-items:center;border:1px solid #c9e5e4;border-radius:16px;min-height:150px;background:#e5f4f5 url('assets/customer-v2/lab-banner.webp') center 50%/cover no-repeat;overflow:hidden;color:#071c30}
-[data-customer-v2] .dv-lab-banner>span{background:linear-gradient(90deg,#e9f7f9 5%,#e9f7f9f0 70%,#e9f7f900);padding:20px 32px 20px 20px;width:68%;min-height:150px;display:flex;flex-direction:column;justify-content:center}
+[data-customer-v2] .dv-lab-banner{display:flex;align-items:center;border:1px solid #c9e5e4;border-radius:16px;min-height:190px;background:#e9f7f9;overflow:hidden;color:#071c30;position:relative;isolation:isolate;--dv-photo:url('assets/customer-v2/lab-banner.webp');--dv-photo-ratio:16/9}
+[data-customer-v2] .dv-lab-banner>span{background:linear-gradient(90deg,#e9f7f9 50%,#e9f7f9dd 80%,#e9f7f900);padding:20px 24px;width:62%;min-height:190px;display:flex;flex-direction:column;justify-content:center}
 [data-customer-v2] .dv-lab-banner strong{font-size:clamp(19px,2.4vw,26px);line-height:1.15}
 [data-customer-v2] .dv-lab-banner small{font-size:12px;margin-top:4px;color:#304c5b}
 [data-customer-v2] .dv-lab-banner b{font-size:13px;color:#06665e;margin-top:9px}
@@ -89,9 +94,12 @@ html[data-customer-v2][data-theme=dark] {--primary:#33d3bd;--primary-hover:#7ae5
 [data-customer-v2] .dv-legacy{margin-top:22px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:16px}
 [data-customer-v2] .dv-legacy>summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--text-primary)}
 [data-customer-v2] .dv-legacy[open]>summary{margin-bottom:18px}
-[data-customer-v2] .dv-care-hero{height:clamp(95px,15vw,180px);background-position:right center;background-size:cover;border-radius:17px;margin:0 0 18px;border:1px solid var(--border)}
-[data-customer-v2] .dv-care-lab{background-image:url('assets/customer-v2/lab-banner.webp')}
-[data-customer-v2] .dv-care-physio{background-image:url('assets/customer-v2/physio-banner.webp')}
+[data-customer-v2] .dv-care-hero{min-height:200px;background:#e9f7f9;position:relative;isolation:isolate;display:flex;align-items:center;overflow:hidden;border-radius:17px;margin:0 0 18px;border:1px solid #c9e5e4;color:#071c30}
+[data-customer-v2] .dv-care-lab{--dv-photo:url('assets/customer-v2/lab-banner.webp');--dv-photo-ratio:16/9}
+[data-customer-v2] .dv-care-physio{--dv-photo:url('assets/customer-v2/physio-banner.webp');--dv-photo-ratio:3/2}
+[data-customer-v2] .dv-care-copy{width:62%;padding:24px;background:linear-gradient(90deg,#e9f7f9 48%,#e9f7f9e8 72%,#e9f7f900)}
+[data-customer-v2] .dv-care-copy h2{font-size:clamp(21px,3vw,32px);line-height:1.15;letter-spacing:-.025em;color:#071c30;margin:0!important}
+[data-customer-v2] .dv-care-copy p{color:#304c5b!important;font-size:14px;line-height:1.4;margin:9px 0 0!important}
 [data-customer-v2] .service-tile{background:#087f73!important;box-shadow:var(--shadow-sm)}
 [data-customer-v2] .dm-compare-tools button[aria-pressed=true]{background:#087f73;border-color:#087f73;color:#fff}
 [data-customer-v2] .dm-pharmacy-cover{background:linear-gradient(120deg,#0a3144,#087f73);min-height:84px}
@@ -126,15 +134,15 @@ html[data-customer-v2][data-theme=dark] {--primary:#33d3bd;--primary-hover:#7ae5
   [data-customer-v2] .customer-web-main .mob-content{max-width:1120px;margin:auto;padding:24px 30px 36px!important}
   [data-customer-v2] .customer-web-main .c-home{max-width:none;padding:0}
   [data-customer-v2] .dv-home-top{gap:24px}
-  [data-customer-v2] .dv-home-hero{min-height:290px;background-position:center 34%}
+  [data-customer-v2] .dv-home-hero{min-height:320px}
   [data-customer-v2] .dv-service{flex-direction:row;align-items:center;min-height:110px;padding-right:36px}
   [data-customer-v2] .dv-service-arrow{top:50%;transform:translateY(-50%)}
 }
 @media (max-width:540px){
   [data-customer-v2] .dv-home-top{gap:15px}
-  [data-customer-v2] .dv-home-hero{min-height:207px;border-radius:17px;background-position:65% 45%}
-  [data-customer-v2] .dv-hero-copy{width:70%;padding:18px}
-  [data-customer-v2] .dv-hero-copy h1{font-size:28px}
+  [data-customer-v2] .dv-home-hero{min-height:210px;border-radius:17px}
+  [data-customer-v2] .dv-hero-copy{width:62%;padding:18px}
+  [data-customer-v2] .dv-hero-copy h1{font-size:clamp(24px,7vw,28px)}
   [data-customer-v2] .dv-hero-copy p{margin:8px 0 13px;font-size:12px;max-width:175px}
   [data-customer-v2] .dv-services{gap:7px}
   [data-customer-v2] .dv-service{padding:10px 7px;align-items:center;text-align:center;gap:8px;border-radius:13px}
@@ -145,8 +153,13 @@ html[data-customer-v2][data-theme=dark] {--primary:#33d3bd;--primary-hover:#7ae5
   [data-customer-v2] .dv-quick-grid{gap:6px}
   [data-customer-v2] .dv-quick{padding:9px 4px}
   [data-customer-v2] .dv-quick strong{font-size:10px}
-  [data-customer-v2] .dv-lab-banner,[data-customer-v2] .dv-lab-banner>span{min-height:128px}
-  [data-customer-v2] .dv-lab-banner>span{width:72%;padding:14px}
+  [data-customer-v2] .dv-home-hero::after{background:linear-gradient(90deg,#071c30e8 0%,#071c30c0 34%,#071c3020 65%,transparent 80%)}
+  [data-customer-v2] .dv-lab-banner,[data-customer-v2] .dv-lab-banner>span{min-height:150px}
+  [data-customer-v2] .dv-lab-banner>span{width:59%;padding:14px}
+  [data-customer-v2] .dv-care-hero{min-height:158px}
+  [data-customer-v2] .dv-care-copy{width:59%;padding:14px}
+  [data-customer-v2] .dv-care-copy p{font-size:12px}
+  [data-customer-v2] .dv-care-copy h2{font-size:20px}
   [data-customer-v2] .dv-live-finder{padding:14px!important}
   [data-customer-v2] .dm-compare-grid{grid-template-columns:1fr}
   [data-customer-v2] .dm-pharmacy-item{flex-direction:row;align-items:center}
