@@ -1,0 +1,39 @@
+name: Customer UI 2.0 isolated browser verification
+on:
+  push:
+    branches: [feature/customer-ui-v2, fix/customer-banner-framing]
+  pull_request:
+    branches: [feature/secure-auth-booking-flow]
+    paths: ['customer-v2.*', 'assets/customer-v2/**', 'index.html', 'tests/customer-v2-browser.cjs', '.github/workflows/customer-v2-browser.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dv2" --no-audit --no-fund --save-exact playwright@1.51.1
+          "$RUNNER_TEMP/dv2/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Existing customer regression checks
+        run: |
+          for file in *.js; do node --check "$file" || exit 1; done
+          for file in care-smoke checkout-smoke dispatch-gps-smoke guest-smoke lab-history-smoke lab-shared-smoke medicine-comparison-smoke pharmacy-smoke physio-open-booking-smoke staff-routing-smoke; do node "tests/$file.cjs" || exit 1; done
+      - name: Responsive UI and isolated user journeys
+        run: |
+          mkdir -p "$RUNNER_TEMP/customer-v2-screenshots"
+          NODE_PATH="$RUNNER_TEMP/dv2/node_modules" SCREENSHOT_DIR="$RUNNER_TEMP/customer-v2-screenshots" node tests/customer-v2-browser.cjs
+      - name: Save preview screenshots (synthetic data only)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: customer-v2-preview
+          path: ${{ runner.temp }}/customer-v2-screenshots
+          if-no-files-found: ignore
