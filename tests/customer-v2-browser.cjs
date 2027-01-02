@@ -88,7 +88,7 @@ async function main(){
   await page.getByRole('button',{name:/Pain management/}).click();await page.locator('#care-date').waitFor();await noOverflow(page,'physio '+width);
   await page.evaluate(()=>location.hash='#/customer/orders');await page.getByText('Customer delivery OTP',{exact:true}).waitFor();assert.equal(await page.getByText('Pharmacy pickup OTP',{exact:true}).count(),0);assert.match(await page.locator('[data-dd-card]').innerText(),/845203/);await noOverflow(page,'orders '+width);
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'orders-'+width+'.png'),fullPage:true});
-  await page.evaluate(()=>{localStorage.setItem('dmed_theme','dark');document.documentElement.dataset.theme='dark';location.hash='#/customer/home';});await page.locator('.dv-home-hero').waitFor();await noOverflow(page,'dark home '+width);
+  await page.evaluate(()=>{localStorage.setItem('dmed_theme','dark');document.documentElement.dataset.theme='dark';location.hash='#/customer/home';});await page.locator('.dv-home-hero').waitFor();await noOverflow(page,'dark home '+width);await checkPhoto(page,'.dv-home-hero','Dark doctor '+width);await checkPhoto(page,'.dv-lab-banner','Dark lab '+width);assert.equal(await page.locator('.dv-live-finder .ph-info').evaluate(e=>getComputedStyle(e).color),'rgb(239, 249, 250)');
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'dark-'+width+'.png'),fullPage:true});
   assert.deepEqual(errors,[]);console.log('PASS',width,'GPS/manual, home, medicine/cart/checkout, guest auth gate, multi-test lab, physio, delivery OTP, dark theme; all using isolated fixtures.');
   await ctx.close();
