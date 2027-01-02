@@ -183,3 +183,10 @@ html[data-customer-v2][data-theme=dark] {--primary:#33d3bd;--primary-hover:#7ae5
 [data-customer-v2] .dv-delivery-progress li.done::after,[data-customer-v2] .dv-delivery-progress li:is(.done,[aria-current=step]) span{background:#087f73}
 [data-customer-v2] .dv-delivery-progress li[aria-current=step]{font-weight:750;color:var(--primary)}
 [data-customer-v2] .dm-locate-card>svg path[fill="#2563eb"]{fill:#087f73}
+/* In dark mode, retain contrast in the original pharmacy finder and match the navy header. */
+[data-customer-v2] :is(.hdr-logo-img,.side-logo-img){background:transparent;padding:0;box-shadow:none}
+[data-customer-v2] .dv-live-finder{color:var(--text-primary)}
+[data-customer-v2] .dv-live-finder :is(p,small){color:var(--text-secondary)}
+[data-customer-v2] .dv-live-finder .ph-info{color:var(--text-primary)}
+[data-customer-v2] .dv-live-finder input{color:var(--text-primary)!important}
+[data-customer-v2] .dv-live-finder input::placeholder{color:var(--text-muted)}
