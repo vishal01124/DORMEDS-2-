@@ -1,7 +1,7 @@
 name: Customer UI 2.0 isolated browser verification
 on:
   push:
-    branches: [feature/customer-ui-v2]
+    branches: [feature/customer-ui-v2, fix/customer-banner-framing]
   pull_request:
     branches: [feature/secure-auth-booking-flow]
     paths: ['customer-v2.*', 'assets/customer-v2/**', 'index.html', 'tests/customer-v2-browser.cjs', '.github/workflows/customer-v2-browser.yml']
