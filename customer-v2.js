@@ -81,7 +81,17 @@
     const step=param==='therapy'?1:param==='details'?2:0;
     const steps=['Choose centre',kind==='lab'?'Choose tests':'Choose therapy','Patient & appointment'];
     insert(page,'<ol class="dv-booking-steps" aria-label="Booking steps">'+steps.map((label,i)=>'<li'+(i===step?' aria-current="step"':'')+(i<step?' class="done"':'')+'>'+label+'</li>').join('')+'</ol>','afterbegin');
-    if(!param)insert(page,'<div class="dv-care-hero dv-care-'+kind+'" aria-hidden="true"></div>','afterbegin');
+    if(!param){
+      const heading=page.querySelector(':scope > h2');
+      if(heading){
+        const intro=heading.nextElementSibling;
+        const banner=document.createElement('div');banner.className='dv-care-hero dv-care-'+kind;
+        const copy=document.createElement('div');copy.className='dv-care-copy';
+        copy.append(heading);
+        if(intro?.tagName==='P')copy.append(intro);
+        banner.append(copy);page.prepend(banner);
+      }
+    }
   }
   // Existing dispatch RPC remains the sole source of OTP and status. Only decorate its rendered status.
   const dispatchLoad=P.loadDispatchCards;
