@@ -97,7 +97,7 @@ html[data-customer-v2][data-theme=dark] {--primary:#33d3bd;--primary-hover:#7ae5
 [data-customer-v2] .dv-care-hero{min-height:200px;background:#e9f7f9;position:relative;isolation:isolate;display:flex;align-items:center;overflow:hidden;border-radius:17px;margin:0 0 18px;border:1px solid #c9e5e4;color:#071c30}
 [data-customer-v2] .dv-care-lab{--dv-photo:url('assets/customer-v2/lab-banner.webp');--dv-photo-ratio:16/9}
 [data-customer-v2] .dv-care-physio{--dv-photo:url('assets/customer-v2/physio-banner.webp');--dv-photo-ratio:3/2}
-[data-customer-v2] .dv-care-copy{width:62%;padding:24px;background:linear-gradient(90deg,#e9f7f9 48%,#e9f7f9e8 72%,#e9f7f900)}
+[data-customer-v2] .dv-care-copy{width:62%;padding:24px;align-self:stretch;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(90deg,#e9f7f9 48%,#e9f7f9e8 72%,#e9f7f900)}
 [data-customer-v2] .dv-care-copy h2{font-size:clamp(21px,3vw,32px);line-height:1.15;letter-spacing:-.025em;color:#071c30;margin:0!important}
 [data-customer-v2] .dv-care-copy p{color:#304c5b!important;font-size:14px;line-height:1.4;margin:9px 0 0!important}
 [data-customer-v2] .service-tile{background:#087f73!important;box-shadow:var(--shadow-sm)}
